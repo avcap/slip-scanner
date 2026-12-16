@@ -1,13 +1,10 @@
-import os
 from datetime import UTC, datetime
 from decimal import Decimal
-from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
 from alembic import command
-from alembic.config import Config
-from sqlalchemy import create_engine, inspect, make_url, select, text
+from sqlalchemy import inspect, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -30,29 +27,7 @@ from slip_scanner.db.models import (
 )
 from slip_scanner.db.partitions import ensure_month_partition, is_partition
 
-URL = os.environ.get("TEST_DATABASE_URL")
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
-
-pytestmark = pytest.mark.skipif(not URL, reason="TEST_DATABASE_URL is not set")
-
-
-@pytest.fixture(scope="module")
-def alembic_config():
-    if not (make_url(URL).database or "").endswith("_test"):
-        pytest.fail("TEST_DATABASE_URL must name a database ending in _test")
-    config = Config(Path(__file__).parents[1] / "alembic.ini")
-    config.attributes["database_url"] = URL
-    return config
-
-
-@pytest.fixture(scope="module")
-def engine(alembic_config):
-    command.downgrade(alembic_config, "base")
-    command.upgrade(alembic_config, "head")
-    engine = create_engine(URL)
-    yield engine
-    engine.dispose()
-    command.downgrade(alembic_config, "base")
 
 
 @pytest.fixture
@@ -74,7 +49,7 @@ def prop(session):
     session.add_all([provider, app, book, player, stat])
     session.flush()
     game = Game(source_id=provider.id, external_id="g1", home_team="A", away_team="B", starts_at=NOW)
-    run = CollectorRun(source_id=provider.id)
+    run = CollectorRun(source_id=provider.id, pull="closing")
     board = BoardImport(source_id=app.id, adapter="json")
     names = [
         PlayerAlias(source_id=s.id, raw_name="Test Player", player_id=player.id) for s in (provider, app)

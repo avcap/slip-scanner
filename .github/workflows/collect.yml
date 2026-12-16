@@ -1,0 +1,33 @@
+name: Collect odds
+
+# Each tick asks the collector what is due; config/collector.yaml decides. Ticks must cover its hours, in the
+# same timezone. Nothing runs until the repository variable COLLECTOR_ENABLED is set to true.
+on:
+  schedule:
+    - cron: "7,22,37,52 10-22 * * *"
+      timezone: "America/New_York"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: collect
+
+jobs:
+  collect:
+    if: vars.COLLECTOR_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install .
+      - run: slip-scanner collect

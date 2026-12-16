@@ -115,6 +115,8 @@ class StatAlias(Base):
 
 
 class CollectorRun(Base):
+    """One pull of one or more games. Ticks with nothing due leave no row."""
+
     __tablename__ = "collector_run"
     __table_args__ = (
         CheckConstraint("status IN ('running', 'succeeded', 'failed')", name="status"),
@@ -123,10 +125,13 @@ class CollectorRun(Base):
 
     id: Mapped[Id]
     source_id: Mapped[int] = mapped_column(ForeignKey("source.id"), index=True)
+    # The name of the pull in collector.yaml, such as "closing".
+    pull: Mapped[str]
     started_at: Mapped[Timestamp] = mapped_column(server_default=func.now())
     finished_at: Mapped[Timestamp | None]
     status: Mapped[str] = mapped_column(server_default="running")
     requests_made: Mapped[int] = mapped_column(Integer, server_default="0")
+    credits_used: Mapped[int] = mapped_column(Integer, server_default="0")
     quota_remaining: Mapped[int | None] = mapped_column(Integer)
     error: Mapped[str | None]
 

@@ -6,12 +6,13 @@ results, to measure whether the edge is real.
 It compares each app's lines with fair probabilities derived from sharp sportsbook odds. It never logs in
 to an app and never places a bet.
 
-**Status:** the math library and the database schema exist. The collector, board import, slip builder,
-results log and alerts do not. See [docs/PLAN.md](docs/PLAN.md).
+**Status:** the math library, database schema and odds collector exist. The board import, slip builder, results
+log and alerts do not. See [docs/PLAN.md](docs/PLAN.md).
 
 ## Setup
 
-Needs Python 3.12 and Postgres. `docker compose up -d` starts a local Postgres.
+Needs Python 3.12 and Postgres 18. `docker compose up -d` starts a local Postgres; to use one you already have,
+skip that line and set `DATABASE_URL` in `.env`.
 
 ```sh
 python3.12 -m venv .venv && source .venv/bin/activate
@@ -20,6 +21,42 @@ cp .env.example .env
 docker compose up -d
 alembic upgrade head
 ```
+
+Then add your key from [The Odds API](https://the-odds-api.com) to `.env` as `ODDS_API_KEY`.
+
+## Collector
+
+```sh
+slip-scanner check-books pinnacle fanduel   # which books your plan returns props for; at most 1 credit each
+slip-scanner collect --dry-run              # what is due now; free
+slip-scanner collect                        # pull what is due now
+```
+
+[config/collector.yaml](config/collector.yaml) sets the books, markets, schedule and monthly credit limit.
+
+`collect` can run as often as you like. Each run lists today's games, which is free, and pulls only the games that
+are due and not yet pulled: once in the morning, and once shortly before that game's own tip-off. It exits with an
+error if any game failed, and the next run retries it.
+
+**Credits.** One game costs 1 credit per market per pull, for up to 10 books. With one market and two pulls, the
+2026-27 NBA schedule needs at most 472 credits in a month (January, 236 games), so a second market does not fit the
+free 500. Before each paid call the collector reads the month's usage from the API and stops short of
+`monthly_credits`.
+
+**Schedule.** `.github/workflows/collect.yml` runs it every 15 minutes from 10:07 to 22:52 New York time. To turn it
+on, push the repo to GitHub, then:
+
+1. Put the live database's connection string in `.env.neon`, which is git-ignored, and create its tables:
+
+   ```sh
+   DATABASE_URL="$(sed -n 's/^DATABASE_URL=//p' .env.neon)" alembic upgrade head
+   ```
+
+   Use the direct connection string, not the pooled one, because the collector holds a session lock.
+2. Add the repository secrets `DATABASE_URL` and `ODDS_API_KEY`.
+3. Set the repository variable `COLLECTOR_ENABLED` to `true`.
+
+GitHub can delay or drop scheduled runs, so a pull can land later than planned or, rarely, be missed.
 
 ## Tests
 
@@ -57,7 +94,8 @@ TEST_DATABASE_URL=postgresql+psycopg://slip:slip@localhost:5433/slip_scanner_tes
 | `source` | Odds providers and pick'em apps |
 | `sportsbook`, `game`, `player`, `stat_type` | Reference data |
 | `player_alias`, `stat_alias` | Each source's spelling, mapped to a player or stat type |
-| `collector_run`, `prop_snapshot` | Append-only odds history, partitioned by month (UTC) |
+| `collector_run` | Each pull: status, requests, credits, errors |
+| `prop_snapshot` | Append-only odds history, partitioned by month (UTC) |
 | `board_import`, `board_line` | Imported app lines |
 | `slip`, `slip_leg`, `slip_leg_quote` | Slips played, their legs, and the snapshots behind each price |
 

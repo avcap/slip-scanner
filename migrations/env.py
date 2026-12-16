@@ -4,7 +4,7 @@ from typing import Any
 from alembic import context
 from sqlalchemy import create_engine, pool
 
-from slip_scanner.config import Settings
+from slip_scanner.config import load_settings
 from slip_scanner.db.models import Base
 from slip_scanner.db.partitions import is_partition
 
@@ -15,7 +15,7 @@ if config.config_file_name is not None:
 
 def database_url() -> str:
     """The migration tests pass their own URL; everything else uses DATABASE_URL."""
-    return config.attributes.get("database_url") or Settings().database_url
+    return config.attributes.get("database_url") or load_settings().database_url
 
 
 def include_object(item: Any, name: str | None, type_: str, reflected: bool, compare_to: object) -> bool:

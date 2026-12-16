@@ -5,7 +5,7 @@
 | # | Milestone | Contents | State |
 |---|-----------|----------|-------|
 | 1 | Foundations | Plan, README, math library with tests, database schema with migrations | Done |
-| 2 | Collector | Odds provider interface, one provider, rate limiting, snapshots to Postgres, scheduled GitHub Action | Not started |
+| 2 | Collector | Odds provider interface, The Odds API, credit budget, snapshots to Postgres, CI, scheduled GitHub Action | Built; not scheduled yet |
 | 3 | Pricer and board import | Fair probabilities from snapshots, board adapter interface, JSON and CSV adapters, name and stat matching | Not started |
 | 4 | Slip builder | Payout and boost YAML (placeholders until verified), 2-7 leg search, EV ranking, correlation flags, stake sizing | Not started |
 | 5 | Results log | Record and settle slips, hit rate by bucket, Brier score, ROI, closing line value | Not started |
@@ -32,10 +32,12 @@ Work stops after each milestone for review.
 
 - **Odds source:** The Odds API, free tier (500 credits a month), until the results log shows the edge is real.
   Moving to a paid plan is a config change.
-- **Sportsbook:** one sharp book. Pinnacle if the free tier returns NBA player props for it, otherwise FanDuel.
+- **Sportsbooks:** Pinnacle and FanDuel are both stored, at no extra credit cost. Fair probabilities come from
+  Pinnacle, which the free tier returns NBA points props for.
 - **Collection:** NBA points props, pulled in the morning and again close to tip-off. Markets, books and schedule
   are configurable.
 - **Snapshots:** partitioned by month.
+- **Databases:** live data in Neon (free plan). Testing and analytics on a local Postgres.
 - **Slip size:** 2 to 7 legs.
 - **Break-even:** `(1/M)^(1/n)` is for all-or-nothing slips only. Flex break-even comes from the
   Poisson-binomial expected value.
@@ -47,11 +49,8 @@ Needed before milestone 3:
 
 1. When the app's line differs from the sportsbook's, is the leg skipped, or adjusted, and by what method?
 2. Do the board files carry a per-leg multiplier? If so, `board_line` needs a column for it.
+3. When FanDuel has a prop and Pinnacle does not, is the leg skipped or priced from FanDuel?
 
 Needed before milestone 4:
 
-3. Should slips with correlated legs be left out of the ranking, or listed separately with a warning?
-
-Needed before a second sportsbook is added:
-
-4. When several books price the same prop, how are they combined into one fair probability?
+4. Should slips with correlated legs be left out of the ranking, or listed separately with a warning?
