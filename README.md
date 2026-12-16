@@ -58,6 +58,17 @@ on, push the repo to GitHub, then:
 
 GitHub can delay or drop scheduled runs, so a pull can land later than planned or, rarely, be missed.
 
+## Analytics
+
+```sh
+./scripts/refresh-analytics.sh
+```
+
+Replaces the local `slip_scanner` database with a fresh copy of the live one, whose connection string is in
+`.env.neon`. It only reads from the live database, and a failed refresh leaves the previous copy in place. Keep your
+own analysis tables in another database, because each refresh drops everything in this one's `public` schema. Runs on
+macOS and needs a local Postgres on port 5432, at the live database's major version or newer.
+
 ## Tests
 
 ```sh
