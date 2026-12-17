@@ -27,18 +27,35 @@ Then add your key from [The Odds API](https://the-odds-api.com) to `.env` as `OD
 ## Collector
 
 ```sh
-slip-scanner check-books pinnacle fanduel   # which books your plan returns props for; at most 1 credit each
+slip-scanner check-books pinnacle fanduel   # which books The Odds API returns props for; at most 1 credit each
 slip-scanner collect --dry-run              # what is due now; free
 slip-scanner collect                        # pull what is due now
+slip-scanner collect-boards                 # store the apps' current lines now; free
+slip-scanner collect-now fanduel            # pull one source's next 24 hours now; free for fanduel
 ```
 
-[config/collector.yaml](config/collector.yaml) sets the books, markets, schedule and monthly credit limit.
+[config/collector.yaml](config/collector.yaml) sets the odds sources with their books and
+markets, the apps, the schedule and the monthly credit limit.
 
 `collect` can run as often as you like. Each run lists today's games, which is free, and pulls only the games that
 are due and not yet pulled: once in the morning, and once shortly before that game's own tip-off. It exits with an
-error if any game failed, and the next run retries it.
+error if any game failed, and the next run retries it. Sources are pulled and stored separately, so one failing does
+not stop the others.
 
-**Credits.** One game costs 1 credit per market per pull, for up to 10 books. With one market and two pulls, the
+**Sources.** `the_odds_api` uses your key and credits. `fanduel` reads FanDuel's prices for points, rebounds, assists
+and points + rebounds + assists from the public address its website uses, with no login. FanDuel requires a state, and
+the collector sends West Virginia, the one its website starts on. If FanDuel refuses a request, the run reports it and
+does not try to get around it.
+
+**App boards.** Each time `collect` has games due, it first stores the NBA board of every app under `apps`, so the
+lines and the sportsbook prices are from about the same minute. Both apps are read from public addresses that need no
+login. Like FanDuel's, these are undocumented and can change without notice; when one does, the run reports an error
+and everything else is still collected.
+
+- `underdog`: every line, with the payout multiplier of each side.
+- `prizepicks`: standard lines only. PrizePicks gives no payout for its goblins and demons, so they cannot be priced.
+
+**Credits.** With The Odds API, one game costs 1 credit per market per pull, for up to 10 books. With one market and two pulls, the
 2026-27 NBA schedule needs at most 472 credits in a month (January, 236 games), so a second market does not fit the
 free 500. Before each paid call the collector reads the month's usage from the API and stops short of
 `monthly_credits`.
@@ -107,7 +124,7 @@ TEST_DATABASE_URL=postgresql+psycopg://slip:slip@localhost:5433/slip_scanner_tes
 | `player_alias`, `stat_alias` | Each source's spelling, mapped to a player or stat type |
 | `collector_run` | Each pull: status, requests, credits, errors |
 | `prop_snapshot` | Append-only odds history, partitioned by month (UTC) |
-| `board_import`, `board_line` | Imported app lines |
+| `board_import`, `board_line` | App lines, with the payout multiplier of each side |
 | `slip`, `slip_leg`, `slip_leg_quote` | Slips played, their legs, and the snapshots behind each price |
 
 Snapshots and board lines point to an alias, not to a player. An unknown name is stored with no mapping, and

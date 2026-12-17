@@ -43,21 +43,29 @@ class BeforeTipPull(_Strict):
 Names = Annotated[tuple[str, ...], Field(min_length=1)]
 
 
-class CollectorConfig(_Strict):
-    provider: str
-    sport: str
-    timezone: ZoneInfo
-    monthly_credits: int = Field(gt=0)
+def _reject_duplicates(names: tuple[str, ...]) -> tuple[str, ...]:
+    if len(set(names)) != len(names):
+        raise ValueError("contains duplicates")
+    return names
+
+
+class SourceConfig(_Strict):
     books: Names
     markets: Names
+    # Required for a source that charges credits.
+    monthly_credits: int | None = Field(default=None, gt=0)
+
+    _unique = field_validator("books", "markets")(_reject_duplicates)
+
+
+class CollectorConfig(_Strict):
+    sport: str
+    timezone: ZoneInfo
+    sources: dict[str, SourceConfig] = Field(min_length=1)
+    apps: tuple[str, ...] = ()
     pulls: dict[str, WindowPull | BeforeTipPull] = Field(min_length=1)
 
-    @field_validator("books", "markets")
-    @classmethod
-    def reject_duplicates(cls, names: tuple[str, ...]) -> tuple[str, ...]:
-        if len(set(names)) != len(names):
-            raise ValueError("contains duplicates")
-        return names
+    _unique = field_validator("apps")(_reject_duplicates)
 
     @classmethod
     def load(cls, path: Path) -> "CollectorConfig":

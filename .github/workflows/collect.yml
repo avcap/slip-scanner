@@ -7,6 +7,11 @@ on:
     - cron: "7,22,37,52 10-22 * * *"
       timezone: "America/New_York"
   workflow_dispatch:
+    inputs:
+      everything:
+        description: Also save every app and FanDuel now, even if nothing is due. Free.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -18,7 +23,7 @@ jobs:
   collect:
     if: vars.COLLECTOR_ENABLED == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
@@ -31,3 +36,7 @@ jobs:
           cache-dependency-path: pyproject.toml
       - run: pip install .
       - run: slip-scanner collect
+      - if: inputs.everything
+        run: |
+          slip-scanner collect-boards
+          slip-scanner collect-now fanduel

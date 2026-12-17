@@ -1,18 +1,26 @@
 # What the collector pulls, and when. Times are local to `timezone`.
-provider: the_odds_api
 sport: basketball_nba
 timezone: America/New_York
 
-# The plan's monthly allowance. The collector stops before a call that would reach it.
-# One game costs 1 credit per market per pull, for up to 10 books.
-monthly_credits: 500
+# Where odds come from. Every book and market listed is stored.
+sources:
+  # Fair probabilities will come from Pinnacle; FanDuel is kept for comparison.
+  the_odds_api:
+    # The plan's monthly allowance. The collector stops before a call that would reach it.
+    # One game costs 1 credit per market per pull, for up to 10 books.
+    monthly_credits: 500
+    books: [pinnacle, fanduel]
+    markets: [player_points]
+  # Read from FanDuel's public website data. Free.
+  fanduel:
+    books: [fanduel]
+    markets: [player_points, player_rebounds, player_assists, player_points_rebounds_assists]
 
-# Every book listed is stored. Fair probabilities will come from Pinnacle; FanDuel is kept for comparison.
-books: [pinnacle, fanduel]
-markets: [player_points]
+# Pick'em apps whose board is stored each time a pull below has games due. Free.
+apps: [underdog, prizepicks]
 
-# Each game is pulled once per entry. A game whose props are not posted yet costs nothing and is retried
-# while its pull is still due.
+# Each source pulls each game once per entry. A game whose props are not posted yet costs nothing and is
+# retried while its pull is still due.
 pulls:
   morning:
     from: "10:00"

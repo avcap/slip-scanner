@@ -28,6 +28,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 Id = Annotated[int, mapped_column(BigInteger, Identity(always=True), primary_key=True)]
 Line = Annotated[Decimal, mapped_column(Numeric(6, 2))]
 Money = Annotated[Decimal, mapped_column(Numeric(12, 2))]
+Multiplier = Annotated[Decimal, mapped_column(Numeric(6, 3))]
 Timestamp = Annotated[datetime, mapped_column(DateTime(timezone=True))]
 
 
@@ -203,6 +204,8 @@ class BoardLine(Base):
         UniqueConstraint(
             "board_import_id", "player_alias_id", "stat_alias_id", "line", name="uq_board_line_import_prop"
         ),
+        CheckConstraint("over_multiplier > 0", name="over_multiplier"),
+        CheckConstraint("under_multiplier > 0", name="under_multiplier"),
     )
 
     id: Mapped[Id]
@@ -211,6 +214,10 @@ class BoardLine(Base):
     stat_alias_id: Mapped[int] = mapped_column(ForeignKey("stat_alias.id"))
     game_id: Mapped[int | None] = mapped_column(ForeignKey("game.id"), index=True)
     line: Mapped[Line]
+    # The app's payout multiplier for each side. Null when the side is not offered, or when the app or file
+    # never gives one, like PrizePicks.
+    over_multiplier: Mapped[Multiplier | None]
+    under_multiplier: Mapped[Multiplier | None]
 
 
 class Slip(Base):

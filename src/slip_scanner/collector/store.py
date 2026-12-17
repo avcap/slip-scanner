@@ -37,8 +37,8 @@ def collector_lock(engine: Engine) -> Iterator[bool]:
                 connection.execute(select(func.pg_advisory_unlock(_LOCK_KEY)))
 
 
-def source_id(connection: Connection, key: str) -> int:
-    connection.execute(insert(Source).values(key=key, kind="odds_provider").on_conflict_do_nothing())
+def source_id(connection: Connection, key: str, kind: str = "odds_provider") -> int:
+    connection.execute(insert(Source).values(key=key, kind=kind).on_conflict_do_nothing())
     return connection.execute(select(Source.id).where(Source.key == key)).scalar_one()
 
 
@@ -99,7 +99,7 @@ def store_props(
     captured_at: datetime,
 ) -> None:
     ensure_month_partition(connection, captured_at)
-    game_id = _upsert_game(connection, source, game)
+    game_id = upsert_game(connection, source, game)
     books = {quote.book_key: quote.book_name for quote in quotes}
     connection.execute(
         insert(Sportsbook).on_conflict_do_nothing(),
@@ -111,8 +111,8 @@ def store_props(
             select(Sportsbook.key, Sportsbook.id).where(Sportsbook.key.in_(books))
         )
     }
-    players = _alias_ids(connection, PlayerAlias, source, {quote.player for quote in quotes})
-    stats = _alias_ids(connection, StatAlias, source, {quote.market for quote in quotes})
+    players = alias_ids(connection, PlayerAlias, source, {quote.player for quote in quotes})
+    stats = alias_ids(connection, StatAlias, source, {quote.market for quote in quotes})
     connection.execute(
         insert(PropSnapshot),
         [
@@ -133,7 +133,7 @@ def store_props(
     )
 
 
-def _upsert_game(connection: Connection, source: int, game: ScheduledGame) -> int:
+def upsert_game(connection: Connection, source: int, game: ScheduledGame) -> int:
     details = {"home_team": game.home_team, "away_team": game.away_team, "starts_at": game.starts_at}
     return connection.execute(
         insert(Game)
@@ -143,7 +143,7 @@ def _upsert_game(connection: Connection, source: int, game: ScheduledGame) -> in
     ).scalar_one()
 
 
-def _alias_ids(
+def alias_ids(
     connection: Connection, alias: type[PlayerAlias] | type[StatAlias], source: int, names: set[str]
 ) -> dict[str, int]:
     """Alias ids by raw name. New names are added without a mapping."""

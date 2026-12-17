@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
+from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -11,15 +12,26 @@ from typer.testing import CliRunner
 
 from slip_scanner import cli
 from slip_scanner.collector import store
-from slip_scanner.collector.collect import collect
-from slip_scanner.collector.config import CollectorConfig
+from slip_scanner.collector.board import AppLine, pull_boards
+from slip_scanner.collector.collect import OddsSource, collect, collect_now
+from slip_scanner.collector.config import CollectorConfig, SourceConfig
 from slip_scanner.collector.provider import PropQuote, ProviderError, ScheduledGame, Usage
 from slip_scanner.config import Settings
-from slip_scanner.db.models import CollectorRun, Game, PlayerAlias, PropSnapshot, StatAlias
+from slip_scanner.db.models import (
+    BoardImport,
+    BoardLine,
+    CollectorRun,
+    Game,
+    PlayerAlias,
+    PropSnapshot,
+    Source,
+    StatAlias,
+)
 
 ET = ZoneInfo("America/New_York")
 CONFIG_FILE = Path(__file__).parents[1] / "config" / "collector.yaml"
 CONFIG = CollectorConfig.load(CONFIG_FILE)
+PAID = CONFIG.sources["the_odds_api"]
 
 
 def at(hour, minute=0, day=16):
@@ -73,8 +85,17 @@ class FakeProvider:
         ]
 
 
-def tick(engine, provider, now, config=CONFIG, **options):
-    return collect(engine, provider, config, clock=lambda: now, **options)
+def tick(engine, provider, now, **options):
+    """Run one tick for one source, and return the source's result with the boards and note of the tick."""
+    result = collect(engine, [OddsSource(provider, PAID)], CONFIG, clock=lambda: now, **options)
+    [source] = result.sources or [None]
+    return SimpleNamespace(
+        pulls=source.pulls if source else [],
+        note=result.note or source.note,
+        error=source and source.error,
+        boards=result.boards,
+        failed=result.failed,
+    )
 
 
 def rows(engine, model):
@@ -201,6 +222,77 @@ def test_two_collectors_cannot_run_at_once(clean_engine):
     assert tick(clean_engine, provider, at(10)).pulls
 
 
+class FreeProvider(FakeProvider):
+    """Like FanDuel: no credits, and no usage to report."""
+
+    key = "free"
+
+    def _report(self):
+        pass
+
+    def props_cost(self, markets, books):
+        return 0
+
+
+def both(paid, free):
+    config = SourceConfig(books=("fanduel",), markets=("player_points", "player_rebounds"))
+    return [OddsSource(paid, PAID), OddsSource(free, config)]
+
+
+def test_sources_are_pulled_and_stored_separately(clean_engine):
+    paid, free = FakeProvider(EARLY), FreeProvider(EARLY)
+    for _ in range(2):  # The second tick finds both done.
+        collect(clean_engine, both(paid, free), CONFIG, clock=lambda: at(10))
+    assert (paid.calls, free.calls) == (["early"], ["early"])
+    runs = rows(clean_engine, CollectorRun)
+    assert [(run.status, run.credits_used, run.quota_remaining) for run in runs] == [
+        ("succeeded", 1, 499),
+        ("succeeded", 0, None),
+    ]
+    assert len(rows(clean_engine, PropSnapshot)) == 3
+    assert len(rows(clean_engine, Game)) == 2
+
+
+def test_one_source_failing_does_not_stop_the_other(clean_engine):
+    def refuse(start, end):
+        raise ProviderError("HTTP 403", fatal=True)
+
+    for broken in (0, 1):
+        providers = [FakeProvider(EARLY), FreeProvider(EARLY)]
+        providers[broken].games = refuse
+        result = collect(clean_engine, both(*providers), CONFIG, clock=lambda: at(10))
+        assert result.sources[broken].error == "Could not list games: HTTP 403"
+        assert result.sources[1 - broken].pulls[0].games_collected == 1
+        assert result.failed
+
+
+def test_a_free_source_runs_when_the_credits_are_spent(clean_engine):
+    paid, free = FakeProvider(EARLY, used=500), FreeProvider(EARLY)
+    result = collect(clean_engine, both(paid, free), CONFIG, clock=lambda: at(10))
+    assert "Credit limit" in result.sources[0].note
+    assert (paid.calls, result.sources[1].pulls[0].props) == ([], 2)
+
+
+def test_a_paid_source_needs_a_limit(clean_engine):
+    provider = FakeProvider(EARLY)
+    source = OddsSource(provider, PAID.model_copy(update={"monthly_credits": None}))
+    result = collect(clean_engine, [source], CONFIG, clock=lambda: at(10))
+    assert "monthly_credits is not set" in result.sources[0].note
+    assert provider.calls == []
+
+
+def test_collect_now_ignores_the_schedule_and_leaves_the_scheduled_pulls_due(clean_engine):
+    tomorrow = ScheduledGame("tomorrow", "H", "A", at(1, day=17))
+    later = ScheduledGame("later", "H", "A", at(9, day=17))
+    provider = FreeProvider(EARLY, tomorrow, later)
+    source = both(None, provider)[1]
+    result = collect_now(clean_engine, source, clock=lambda: at(8))
+    assert provider.calls == ["early", "tomorrow"]
+    assert (result.pulls[0].pull, result.pulls[0].props) == ("manual", 4)
+    collect(clean_engine, [source], CONFIG, clock=lambda: at(10))
+    assert provider.calls == ["early", "tomorrow", "early"]
+
+
 def test_dry_run_spends_nothing(clean_engine):
     provider = FakeProvider(EARLY, LATE)
     result = tick(clean_engine, provider, at(10), dry_run=True)
@@ -208,27 +300,94 @@ def test_dry_run_spends_nothing(clean_engine):
     assert (provider.calls, rows(clean_engine, CollectorRun)) == ([], [])
 
 
+class FakeApp:
+    key = "fake_app"
+
+    def __init__(self, *lines, error=None):
+        self.board, self.error, self.calls = list(lines), error, 0
+
+    def lines(self):
+        self.calls += 1
+        if self.error:
+            raise self.error
+        return self.board
+
+
+POINTS = AppLine(EARLY, "Player early", "points", Decimal("24.5"), Decimal("1.1"), Decimal("0.84"))
+STEALS = AppLine(None, "Player early", "steals", Decimal("0.5"), Decimal("1"), None)
+
+
+def test_boards_are_stored_with_each_pull(clean_engine):
+    app = FakeApp(POINTS, STEALS)
+    tick(clean_engine, FakeProvider(EARLY), at(9), apps=[app])
+    assert app.calls == 0
+    result = tick(clean_engine, FakeProvider(EARLY), at(10), apps=[app])
+    assert [(board.app, board.lines, board.stored) for board in result.boards] == [("fake_app", 2, 2)]
+
+    points, steals = rows(clean_engine, BoardLine)
+    assert (points.line, points.over_multiplier, points.under_multiplier) == (
+        Decimal("24.5"),
+        Decimal("1.1"),
+        Decimal("0.84"),
+    )
+    assert (steals.over_multiplier, steals.under_multiplier, steals.game_id) == (Decimal("1"), None, None)
+    [board] = rows(clean_engine, BoardImport)
+    with Session(clean_engine) as session:
+        game, source = session.get(Game, points.game_id), session.get(Source, board.source_id)
+    assert (game.external_id, game.source_id) == ("early", source.id)
+    assert (source.key, source.kind, board.adapter) == ("fake_app", "pickem_app", "fake_app")
+
+
+def test_every_board_pull_is_kept_and_repeated_lines_are_stored_once(clean_engine):
+    assert pull_boards(clean_engine, [FakeApp(POINTS, POINTS)])[0].stored == 1
+    assert pull_boards(clean_engine, [FakeApp(POINTS)])[0].stored == 1
+    assert (len(rows(clean_engine, BoardImport)), len(rows(clean_engine, BoardLine))) == (2, 2)
+
+
+def test_an_empty_board_leaves_no_rows(clean_engine):
+    assert pull_boards(clean_engine, [FakeApp()])[0].error is None
+    assert rows(clean_engine, BoardImport) == []
+
+
+def test_a_failed_board_does_not_stop_the_odds_or_other_apps(clean_engine):
+    apps = [FakeApp(error=ProviderError("HTTP 426")), FakeApp(POINTS)]
+    result = tick(clean_engine, FakeProvider(EARLY), at(10), apps=apps)
+    assert [board.error for board in result.boards] == ["HTTP 426", None]
+    assert (result.failed, result.pulls[0].props, len(rows(clean_engine, BoardLine))) == (True, 1, 1)
+
+
+def test_boards_are_stored_when_the_credits_are_spent(clean_engine):
+    result = tick(clean_engine, FakeProvider(EARLY, used=500), at(10), apps=[FakeApp(POINTS)])
+    assert "Credit limit" in result.note
+    assert result.boards[0].stored == 1
+
+
+def test_dry_run_does_not_read_boards(clean_engine):
+    app = FakeApp(POINTS)
+    tick(clean_engine, FakeProvider(EARLY), at(10), apps=[app], dry_run=True)
+    assert app.calls == 0
+
+
 @pytest.mark.parametrize(
     "change",
     [
-        {"books": []},
-        {"markets": ["player_points", "player_points"]},
-        {"monthly_credits": 0},
+        {"sources": {}},
+        {"sources": {"fake": {"books": [], "markets": ["player_points"]}}},
+        {"sources": {"fake": {"books": ["pinnacle"], "markets": ["player_points", "player_points"]}}},
+        {"sources": {"fake": {"books": ["pinnacle"], "markets": ["player_points"], "monthly_credits": 0}}},
         {"timezone": "Mars/Olympus"},
         {"pulls": {}},
         {"pulls": {"morning": {"from": "12:00", "until": "10:00"}}},
         {"pulls": {"closing": {"minutes_before_tip": 0}}},
         {"booksies": ["pinnacle"]},
+        {"apps": ["underdog", "underdog"]},
     ],
 )
 def test_config_is_validated(change):
     valid = {
-        "provider": "fake",
         "sport": "basketball_nba",
         "timezone": "America/New_York",
-        "monthly_credits": 500,
-        "books": ["pinnacle"],
-        "markets": ["player_points"],
+        "sources": {"fake": {"books": ["pinnacle"], "markets": ["player_points"]}},
         "pulls": {"morning": {"from": "10:00", "until": "12:00"}},
     }
     CollectorConfig.model_validate(valid)
@@ -243,10 +402,13 @@ def test_database_url_always_uses_psycopg(scheme):
 
 @pytest.fixture
 def run_cli(monkeypatch):
-    def run(provider, *arguments, url="postgresql://unused"):
+    def run(provider, *arguments, url="postgresql://unused", app=None, free=None):
         monkeypatch.setenv("DATABASE_URL", url)
         monkeypatch.setenv("ODDS_API_KEY", "secret-key")
-        monkeypatch.setitem(cli.PROVIDERS, "the_odds_api", lambda key, sport: provider)
+        monkeypatch.setitem(cli.PROVIDERS, "the_odds_api", lambda settings, sport: provider)
+        monkeypatch.setitem(cli.PROVIDERS, "fanduel", lambda settings, sport: free or FreeProvider())
+        monkeypatch.setattr(cli, "APPS", dict.fromkeys(CONFIG.apps, lambda sport: FakeApp()))
+        monkeypatch.setitem(cli.APPS, "underdog", lambda sport: app or FakeApp())
         return CliRunner().invoke(cli.app, [*arguments, "--config", str(CONFIG_FILE)])
 
     return run
@@ -277,10 +439,35 @@ def test_collect_command_exit_codes(run_cli, clean_engine, monkeypatch):
     assert run_cli(provider, "collect", url=url).exit_code == 0
 
 
-def test_commands_need_an_api_key(run_cli, monkeypatch):
+def test_collect_boards_command(run_cli, clean_engine):
+    url = clean_engine.url.render_as_string(hide_password=False)
+    result = run_cli(None, "collect-boards", url=url, app=FakeApp(POINTS))
+    assert (result.exit_code, "fake_app: 1 lines found, 1 stored" in result.output) == (0, True)
+    failed = run_cli(None, "collect-boards", url=url, app=FakeApp(error=ProviderError("HTTP 426")))
+    assert (failed.exit_code, "HTTP 426" in failed.output) == (1, True)
+
+
+def test_collect_now_command(run_cli, clean_engine, monkeypatch):
+    monkeypatch.setattr(cli, "utc_now", lambda: at(8))
+    url = clean_engine.url.render_as_string(hide_password=False)
+    result = run_cli(None, "collect-now", "fanduel", url=url, free=FreeProvider(EARLY))
+    assert (result.exit_code, "free manual: 1 games due, 1 collected" in result.output) == (0, True)
+    unknown = run_cli(None, "collect-now", "draftkings", url=url)
+    assert (unknown.exit_code != 0, "No source draftkings" in unknown.output) == (True, True)
+
+
+def test_unknown_apps_are_rejected(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", "postgresql://unused")
+    monkeypatch.setattr(cli, "APPS", {})
+    result = CliRunner().invoke(cli.app, ["collect-boards", "--config", str(CONFIG_FILE)])
+    assert result.exit_code != 0
+    assert "Unknown apps prizepicks, underdog" in result.output
+
+
+def test_the_odds_api_needs_a_key(monkeypatch):
     monkeypatch.setattr(
         cli, "load_settings", lambda: Settings(database_url="postgresql://unused", odds_api_key="")
     )
-    result = run_cli(FakeProvider(), "collect")
+    result = CliRunner().invoke(cli.app, ["collect", "--config", str(CONFIG_FILE)])
     assert result.exit_code != 0
     assert "ODDS_API_KEY is not set" in result.output

@@ -34,7 +34,9 @@ Work stops after each milestone for review.
   Moving to a paid plan is a config change.
 - **Sportsbooks:** Pinnacle and FanDuel are both stored, at no extra credit cost. Fair probabilities come from
   Pinnacle, which the free tier returns NBA points props for.
-- **Collection:** NBA points props, pulled in the morning and again close to tip-off. Markets, books and schedule
+- **Free sources:** FanDuel's website data (points, rebounds, assists and PRA) and the Underdog and
+  PrizePicks boards, read without a login. The addresses are undocumented. PrizePicks is limited to standard lines.
+- **Collection:** NBA props, pulled in the morning and again close to tip-off. Markets, books and schedule
   are configurable.
 - **Snapshots:** partitioned by month.
 - **Databases:** live data in Neon (free plan). Testing and analytics on a local Postgres.
@@ -48,8 +50,10 @@ Work stops after each milestone for review.
 Needed before milestone 3:
 
 1. When the app's line differs from the sportsbook's, is the leg skipped, or adjusted, and by what method?
-2. Do the board files carry a per-leg multiplier? If so, `board_line` needs a column for it.
-3. When FanDuel has a prop and Pinnacle does not, is the leg skipped or priced from FanDuel?
+2. Underdog's lines carry a payout multiplier for each side, which `board_line` stores. PrizePicks gives
+   none, so its payouts have to come from the payout tables. Does Sleeper need anything else?
+3. When FanDuel has a prop and Pinnacle does not, is the leg skipped or priced from FanDuel? Rebounds, assists and
+   PRA are only collected from FanDuel, so skipping would leave them all unpriced.
 
 Needed before milestone 4:
 
