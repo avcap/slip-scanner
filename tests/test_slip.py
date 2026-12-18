@@ -449,3 +449,20 @@ def test_keep_watching_does_not_check_a_slip(run):
     # The message is in a box as wide as the terminal, and an option's name can be in colour.
     message = " ".join(result.output.replace("│", " ").split())
     assert (result.exit_code, "only lists legs" in message) == (2, True)
+
+
+@pytest.mark.parametrize(("minutes", "due"), [(61, False), (60, True), (46, True), (45, False), (30, False)])
+def test_the_schedule_scans_once_about_an_hour_before_a_game(run, minutes, due):
+    result = run("slip", "--when-due", now=TIP - timedelta(minutes=minutes))
+    assert result.exit_code == 0, result.output
+    assert ("NBA SCAN, 60 minutes before the 7:10 PM start:" in result.output) == due
+    assert ("LEGS THAT PASS THE RULES on Underdog: 2." in result.output) == due
+    not_due = "NBA: no scan due now. The next game starts at 7:10 PM, and its scan is 60 minutes before."
+    assert (not_due in result.output) != due
+    # A tick with no scan due reads no prices.
+    assert ("pinnacle manual" in result.output) == due
+
+
+def test_the_schedule_does_not_scan_after_the_games_have_started(run):
+    result = run("slip", "--when-due", now=AFTER)
+    assert (result.exit_code, result.output) == (0, "NBA: no scan due now. No games in the next 24 hours.\n")

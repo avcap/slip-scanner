@@ -53,6 +53,11 @@ The numbers and the two books are in `config/strategy.yaml`, plus `minimum_value
 (founder, 2026-12-18). That is when lineups and injury news settle. An earlier scan is for looking only. Say
 "scan", or run `./scripts/scheduled-scan.sh`. The checker does not enforce the timing; it is yours to keep.
 
+**That scan also runs by itself.** The 15-minute record-keeping on GitHub (started by cron-job.org) runs one
+scan on the first tick inside the hour before each NBA start time, and inside the 90 minutes before each NFL
+start time. The list is on that run's summary page: github.com/avcap/slip-scanner, Actions, "Collect odds".
+It places nothing. Switching the cron-job.org job off stops it.
+
 **Lines move most in that last stretch, so keep watching through it:** `./scripts/watch-scan.sh` (NBA) or
 `./scripts/watch-scan.sh --nfl`. Start it once, at about the 1 hour or 90 minute mark. It scans every 5 minutes,
 for 60 minutes (NBA) or 90 (NFL), and stops as soon as 2 legs pass, showing the list. It places nothing and is
