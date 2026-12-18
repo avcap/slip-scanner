@@ -48,17 +48,5 @@ jobs:
         run: slip-scanner collect
       - if: ${{ inputs.everything && !inputs.grade_only }}
         run: slip-scanner compare
-      # One scan for a slip to place, about an hour before each NBA start and 90 minutes before each NFL
-      # start (config/strategy.yaml). On the other ticks it only says when the next one is. Free, and it
-      # places nothing. A scan's list is also put on this run's summary page.
-      - if: ${{ !cancelled() && !inputs.grade_only }}
-        continue-on-error: true
-        run: |
-          for config in config/collector.yaml config/nfl.yaml; do
-            slip-scanner slip --when-due --config "$config" 2>&1 | tee scan.txt || true
-            if grep -q "LEGS THAT PASS THE RULES" scan.txt; then
-              { echo '```'; cat scan.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-            fi
-          done
       - if: ${{ !cancelled() && (github.event.schedule == '30 3 * * *' || inputs.grade_only) }}
         run: slip-scanner grade

@@ -84,8 +84,6 @@ READ_EVERY_SECONDS = 120
 READS_WHILE_WAITING = 10
 # 60, except in tests.
 WATCH_SECONDS_PER_MINUTE = 60
-# How often .github/workflows/collect.yml is started. `slip --when-due` scans on the one tick in that time.
-SCHEDULE_TICK_MINUTES = 15
 
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_enable=False)
 
@@ -508,14 +506,6 @@ def slip_command(
             help="List the legs again every few minutes, and stop as soon as enough pass. Places nothing.",
         ),
     ] = False,
-    when_due: Annotated[
-        bool,
-        typer.Option(
-            "--when-due",
-            help="For the 15-minute schedule: list the legs only when a game starts in about an hour "
-            "(90 minutes for the NFL). Otherwise read nothing.",
-        ),
-    ] = False,
 ) -> None:
     """List the legs that pass the betting rules, or check a slip of them. Free: reads no paid source.
 
@@ -529,9 +519,7 @@ def slip_command(
     rules = Rules.of(strategy, minimum_edge=config.comparison.minimum_value)
     if keep_watching and legs is not None:
         raise typer.BadParameter("--keep-watching only lists legs: leave --legs out")
-    if when_due and (legs is not None or keep_watching):
-        raise typer.BadParameter("--when-due only lists legs: leave --legs and --keep-watching out")
-    if (keep_watching or when_due) and config.sport not in strategy.watch_minutes:
+    if keep_watching and config.sport not in strategy.watch_minutes:
         raise typer.BadParameter(f"watch_minutes in {strategy_path} has no {config.sport}")
     if app_name not in config.apps or app_name not in payouts:
         raise typer.BadParameter(f"{app_name} is not under apps in {config_path} and in {payouts_path}")
@@ -554,8 +542,6 @@ def slip_command(
             raise typer.BadParameter("checking a slip needs --payout and --balance")
         wanted = _saved_legs(state, legs)
     with _sources(settings, config, fair) as sources:
-        if when_due and not _scan_is_due(sources, strategy.watch_minutes[config.sport], config):
-            return
 
         def read() -> tuple[dict[str, list[AppChance]], bool]:
             results = [collect_now(engine, source, window=ONE_DAY, clock=utc_now) for source in sources]
@@ -667,38 +653,6 @@ def _money(name: str, value: float | None) -> Decimal | None:
     if amount <= 0:
         raise typer.BadParameter(f"--{name} must be more than 0")
     return amount
-
-
-def _scan_is_due(sources: Sequence[OddsSource], lead_minutes: int, config: CollectorConfig) -> bool:
-    """Whether a game starts `lead_minutes` from now, give or take the time to the schedule's next tick.
-
-    Says which game it is, or when the next one starts. A site that cannot list its games ends the command.
-    """
-    now = utc_now()
-    try:
-        games = [game for source in sources for game in source.provider.games(now, now + ONE_DAY)]
-    except ProviderError as error:
-        typer.echo(f"Could not list games: {error}", err=True)
-        raise typer.Exit(1) from None
-    upcoming = sorted({game.starts_at for game in games if game.starts_at > now})
-    lead, tick = timedelta(minutes=lead_minutes), timedelta(minutes=SCHEDULE_TICK_MINUTES)
-    due = [start for start in upcoming if lead - tick < start - now <= lead]
-    sport = practice_report.SPORT_NAMES.get(config.sport, config.sport)
-    if due:
-        typer.echo(
-            f"{sport} SCAN, {lead_minutes} minutes before the {due[0].astimezone(config.timezone):%-I:%M %p} "
-            "start:"
-        )
-        return True
-    if upcoming:
-        typer.echo(
-            f"{sport}: no scan due now. The next game starts at "
-            f"{upcoming[0].astimezone(config.timezone):%-I:%M %p}, "
-            f"and its scan is {lead_minutes} minutes before."
-        )
-    else:
-        typer.echo(f"{sport}: no scan due now. No games in the next 24 hours.")
-    return False
 
 
 def _worth_legs(chances: Mapping[str, Sequence[AppChance]], rules: Rules, payouts: Payouts) -> list[Leg]:
