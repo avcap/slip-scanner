@@ -106,6 +106,21 @@ def collected_pulls(
     return {(external_id, pull) for external_id, pull in rows}
 
 
+def failed_runs(connection: Connection, limit: int) -> list[tuple[datetime, str, str]]:
+    """When, from which source and why the newest failed reads failed, newest first.
+
+    A run's reasons are one per line, and a failed game's line starts with the game.
+    """
+    rows = connection.execute(
+        select(CollectorRun.started_at, Source.key, CollectorRun.error)
+        .join(Source, Source.id == CollectorRun.source_id)
+        .where(CollectorRun.error.is_not(None))
+        .order_by(CollectorRun.started_at.desc(), CollectorRun.id.desc())
+        .limit(limit)
+    )
+    return [(row.started_at, row.key, row.error) for row in rows]
+
+
 def start_run(connection: Connection, source: int, pull: str, started_at: datetime) -> int:
     return connection.execute(
         insert(CollectorRun)

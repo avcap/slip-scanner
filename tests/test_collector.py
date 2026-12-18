@@ -691,3 +691,18 @@ def test_the_nba_record_keeping_reads_no_source_that_charges():
     real = CollectorConfig.load(Path(__file__).parents[1] / "config" / "collector.yaml")
     assert [name for name, source in real.sources.items() if source.monthly_credits is not None] == []
     assert set(real.sources) == {"pinnacle", "fanduel"}
+
+
+def test_failures_lists_the_failed_reads_with_the_game_the_site_and_the_reason(clean_engine, run_cli):
+    url = clean_engine.url.render_as_string(hide_password=False)
+    assert "No failed reads are saved." in run_cli(None, "failures", url=url).output
+    provider = FakeProvider(EARLY, LATE)
+    provider.failures = {"early": ProviderError("HTTP 404"), "late": ProviderError("HTTP 502")}
+    tick(clean_engine, provider, at(10))
+    listed = run_cli(None, "failures", url=url)
+    assert listed.exit_code == 0, listed.output
+    assert listed.output.splitlines() == [
+        "FAILED READS, NEWEST FIRST: 1. Every sport and every site.",
+        "  Dec 16 10:00 AM  fake  Away 1 at Home 1: HTTP 404",
+        "  Dec 16 10:00 AM  fake  Away 2 at Home 2: HTTP 502",
+    ]

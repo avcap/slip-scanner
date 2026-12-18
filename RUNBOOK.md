@@ -38,6 +38,7 @@ The numbers and the two books are in `config/strategy.yaml`, plus `minimum_value
 | 3. Check the slip right before placing it | `./scripts/bet.sh --legs 1,2 --payout 3.15 --balance 100 --stake 2 --wait` |
 | 4. If it says OK TO PLACE, place it, then save it | same command plus `--placed --funds cash` |
 | 5. The next morning, grade it and see the money | `./scripts/results.sh` |
+| Any time: see which reads failed, and why | `./scripts/failures.sh` |
 
 - **NO BET** means fewer than 2 legs pass. Don't place anything that day.
 - **REFUSED** lists every broken rule. Don't place that slip.
@@ -65,10 +66,12 @@ NBA games and by 10:09 AM for the third.
 The same commands work in a Claude Code cloud session, with the Mac off. Open the Claude app, go to Code, pick
 `avcap/slip-scanner` and the environment `slip-scanner`, then type what you want, for example:
 
-- "Run ./scripts/bet.sh" (or "... --nfl")
+- "Run ./scripts/bet.sh" (or "... --nfl"): one scan now, for one sport
+- "Run ./scripts/scheduled-scan.sh": one scan now of the NBA and the NFL together, saved in `reports/`
 - "Check legs 1,2 at a payout of 3.15, balance 100, stake 2, and wait for a fresh price"
 - "It said OK. Save it as placed, cash"
 - "Run ./scripts/results.sh"
+- "Run ./scripts/failures.sh": which reads failed, and why
 
 In the cloud the database is Neon, and your Mac keeps a backup of it. A cloud session never upgrades Neon's tables
 by itself: it stops and asks.

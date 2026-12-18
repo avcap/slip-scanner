@@ -14,6 +14,7 @@ from sqlalchemy import Engine, create_engine
 
 from slip_scanner import slip_log, slip_text
 from slip_scanner.archive import ArchiveError, database_size, move_old_rows
+from slip_scanner.collector import store as collector_store
 from slip_scanner.collector.board import BoardResult, PickemApp, pull_boards
 from slip_scanner.collector.collect import (
     EVERY_GAME,
@@ -320,6 +321,25 @@ def watch_command(
         except WatchStopped as error:
             typer.echo(str(error), err=True)
             raise typer.Exit(1) from None
+
+
+@app.command("failures")
+def failures_command(
+    config_path: ConfigPath = DEFAULT_CONFIG,
+    runs: Annotated[int, typer.Option(help="How many failed reads to show, newest first.", min=1)] = 20,
+) -> None:
+    """List the newest reads that failed: when, which site, which game and why. Free: reads nothing new."""
+    timezone = CollectorConfig.load(config_path).timezone
+    with create_engine(load_settings().database_url).connect() as connection:
+        failed = collector_store.failed_runs(connection, runs)
+    if not failed:
+        typer.echo("No failed reads are saved.")
+        return
+    typer.echo(f"FAILED READS, NEWEST FIRST: {len(failed)}. Every sport and every site.")
+    for started_at, site, error in failed:
+        when = f"{started_at.astimezone(timezone):%b %-d %-I:%M %p}"
+        for reason in error.splitlines():
+            typer.echo(f"  {when}  {comparison_text.seller(site)}  {reason}")
 
 
 @app.command("grade")
