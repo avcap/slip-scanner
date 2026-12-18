@@ -16,7 +16,7 @@ from slip_scanner.collector.http import get
 from slip_scanner.collector.provider import ProviderError, ScheduledGame
 
 URL = "https://api.underdogfantasy.com/v1/over_under_lines"
-SPORT_IDS = {"basketball_nba": "NBA"}
+SPORT_IDS = {"basketball_nba": "NBA", "americanfootball_nfl": "NFL"}
 SIDES = {"higher": "over", "lower": "under"}
 
 
@@ -30,6 +30,7 @@ class Underdog:
         transport: httpx.BaseTransport | None = None,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
+        self.sport = sport
         self._sport_id = SPORT_IDS[sport]
         self._transport = transport
         self._sleep = sleep

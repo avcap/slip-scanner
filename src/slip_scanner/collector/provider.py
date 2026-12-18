@@ -60,6 +60,9 @@ class OddsProvider(Protocol):
     def key(self) -> str: ...
 
     @property
+    def sport(self) -> str: ...
+
+    @property
     def usage(self) -> Usage | None:
         """Usage as of the latest response. None before the first."""
 

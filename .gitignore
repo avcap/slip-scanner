@@ -8,3 +8,6 @@ __pycache__/
 build/
 dist/
 .DS_Store
+# Your own slips and scan reports: money and accounts, never committed.
+bets/
+reports/

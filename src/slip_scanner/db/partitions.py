@@ -31,3 +31,20 @@ def ensure_month_partition(connection: Connection, moment: datetime) -> str:
         )
     )
     return name
+
+
+def drop_empty_partitions(connection: Connection, before: datetime) -> list[str]:
+    """Drop the partitions of whole months before `before` that have no rows left. Returns their names."""
+    names = connection.scalars(
+        text("SELECT inhrelid::regclass::text FROM pg_inherits WHERE inhparent = 'prop_snapshot'::regclass")
+    )
+    this_month = f"prop_snapshot_{before.astimezone(UTC):%Y_%m}"
+    dropped = []
+    for name in sorted(name for name in names if is_partition(name) and name < this_month):
+        if connection.scalar(text(f"SELECT EXISTS (SELECT FROM {name})")):
+            continue
+        # Detaching first is what lets Postgres drop a table that foreign keys point to.
+        connection.execute(text(f"ALTER TABLE prop_snapshot DETACH PARTITION {name}"))
+        connection.execute(text(f"DROP TABLE {name}"))
+        dropped.append(name)
+    return dropped

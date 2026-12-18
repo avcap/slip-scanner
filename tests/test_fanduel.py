@@ -4,7 +4,7 @@ from decimal import Decimal
 import httpx
 import pytest
 
-from slip_scanner.collector.fanduel import FanDuel
+from slip_scanner.collector.fanduel import STATE, FanDuel
 from slip_scanner.collector.provider import PropQuote, ProviderError, ScheduledGame
 
 TIP = datetime(2026, 12, 18, 0, 10, tzinfo=UTC)
@@ -66,7 +66,7 @@ def test_games_are_real_nba_games_in_the_window():
     assert api.games(datetime(2026, 12, 17, tzinfo=UTC), TIP) == [
         ScheduledGame("1", "Indiana Pacers", "Portland Trail Blazers", TIP)
     ]
-    assert requests[0].headers["X-Sportsbook-Region"] == "WV"
+    assert requests[0].headers["X-Sportsbook-Region"] == STATE
     assert requests[0].url.params["customPageId"] == "nba"
 
 

@@ -1,16 +1,23 @@
 """Command line interface."""
 
-from collections.abc import Callable, Iterable, Iterator
+import json
+import time
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from contextlib import ExitStack, contextmanager
-from datetime import timedelta
+from datetime import datetime, timedelta
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Annotated
 
 import typer
-from sqlalchemy import create_engine
+from sqlalchemy import Engine, create_engine
 
+from slip_scanner import slip_log, slip_text
+from slip_scanner.archive import ArchiveError, database_size, move_old_rows
 from slip_scanner.collector.board import BoardResult, PickemApp, pull_boards
 from slip_scanner.collector.collect import (
+    EVERY_GAME,
+    ONE_DAY,
     BudgetReached,
     OddsSource,
     SourceResult,
@@ -21,11 +28,24 @@ from slip_scanner.collector.collect import (
 )
 from slip_scanner.collector.config import CollectorConfig
 from slip_scanner.collector.fanduel import FanDuel
+from slip_scanner.collector.pinnacle import Pinnacle
 from slip_scanner.collector.prizepicks import PrizePicks
 from slip_scanner.collector.provider import OddsProvider, ProviderError
+from slip_scanner.collector.sleeper import Sleeper
 from slip_scanner.collector.the_odds_api import TheOddsApi
 from slip_scanner.collector.underdog import Underdog
+from slip_scanner.comparison import text as comparison_text
+from slip_scanner.comparison.compare import AppChance
+from slip_scanner.comparison.picks import AppPick, app_picks
+from slip_scanner.comparison.run import compare_run
 from slip_scanner.config import Settings, load_settings
+from slip_scanner.matching import STATS, game_key, player_key
+from slip_scanner.payouts import Payouts, load_payouts
+from slip_scanner.practice import report as practice_report
+from slip_scanner.practice.espn import Espn
+from slip_scanner.practice.grade import grade
+from slip_scanner.slips import Leg, Rules, Strategy, best_slips, check_leg, check_slip, pick_for
+from slip_scanner.watch import Watcher, WatchStopped
 
 
 def _the_odds_api(settings: Settings, sport: str) -> OddsProvider:
@@ -38,14 +58,29 @@ def _the_odds_api(settings: Settings, sport: str) -> OddsProvider:
 # Each takes the settings and the configured sport.
 PROVIDERS: dict[str, Callable[[Settings, str], OddsProvider]] = {
     TheOddsApi.key: _the_odds_api,
+    Pinnacle.key: lambda settings, sport: Pinnacle(sport),
     FanDuel.key: lambda settings, sport: FanDuel(sport),
 }
 # Each takes the configured sport.
-APPS: dict[str, Callable[[str], PickemApp]] = {Underdog.key: Underdog, PrizePicks.key: PrizePicks}
+APPS: dict[str, Callable[[str], PickemApp]] = {
+    Underdog.key: Underdog,
+    Sleeper.key: Sleeper,
+    PrizePicks.key: PrizePicks,
+}
 GAMES_TO_CHECK = 5
 
 ConfigPath = Annotated[Path, typer.Option("--config", exists=True, dir_okay=False)]
 DEFAULT_CONFIG = Path("config/collector.yaml")
+PayoutsPath = Annotated[Path, typer.Option("--payouts", exists=True, dir_okay=False)]
+DEFAULT_PAYOUTS = Path("config/payouts.yaml")
+StrategyPath = Annotated[Path, typer.Option("--strategy", exists=True, dir_okay=False)]
+DEFAULT_STRATEGY = Path("config/strategy.yaml")
+# Where `slip` keeps the numbered legs of its last list, for checking a slip of them.
+STATE_FOLDER = Path.home() / ".slip-scanner"
+# `slip --wait` reads again this often, at most this many times: 20 minutes, more than Pinnacle takes to
+# put up a new copy.
+READ_EVERY_SECONDS = 120
+READS_WHILE_WAITING = 10
 
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_enable=False)
 
@@ -72,12 +107,21 @@ def _apps(config: CollectorConfig) -> list[PickemApp]:
     return [APPS[name](config.sport) for name in config.apps]
 
 
+def _payouts(path: Path) -> Payouts:
+    payouts = load_payouts(path)
+    if unknown := set(payouts) - set(APPS):
+        raise typer.BadParameter(
+            f"Unknown apps {', '.join(sorted(unknown))} in {path}; known: {', '.join(APPS)}"
+        )
+    return payouts
+
+
 def _print_boards(boards: Iterable[BoardResult]) -> None:
     for board in boards:
         if board.error:
             typer.echo(f"{board.app}: {board.error}", err=True)
         else:
-            typer.echo(f"{board.app}: {board.lines} lines found, {board.stored} stored")
+            typer.echo(f"{board.app}: {len(board.lines)} lines, {board.new_lines} new or changed")
 
 
 def _print_sources(results: Iterable[SourceResult]) -> None:
@@ -89,10 +133,24 @@ def _print_sources(results: Iterable[SourceResult]) -> None:
         for pull in result.pulls:
             typer.echo(
                 f"{result.source} {pull.pull}: {pull.games_due} games due, {pull.games_collected} collected, "
-                f"{pull.props} props, {pull.credits_used} credits"
+                f"{len(pull.prices)} props, {pull.new_prices} new or changed, {pull.credits_used} credits"
             )
             for error_text in pull.errors:
                 typer.echo(f"  {error_text}", err=True)
+
+
+def _may_spend(source: OddsSource, games: int) -> bool:
+    """Say what reading these games costs, and ask."""
+    provider, usage = source.provider, source.provider.usage
+    cost = games * provider.props_cost(source.config.markets, source.config.books)
+    left = f" of the {usage.remaining} left this month" if usage else ""
+    books = " and ".join(comparison_text.seller(book) for book in source.config.books)
+    slate = f"{games} {'game' if games == 1 else 'games'}"
+    price = f"{cost} {'credit' if cost == 1 else 'credits'}"
+    return typer.confirm(
+        f"{books}, {slate} in the next 24 hours: {price}{left},"
+        " and 1 more per stat to check a good bet twice. Read it?"
+    )
 
 
 def _print_usage(sources: Iterable[OddsSource]) -> None:
@@ -103,19 +161,55 @@ def _print_usage(sources: Iterable[OddsSource]) -> None:
             )
 
 
+def _compare(
+    engine: Engine,
+    sources: list[OddsSource],
+    config: CollectorConfig,
+    payouts: Payouts,
+    results: Sequence[SourceResult],
+    boards: Sequence[BoardResult],
+    *,
+    show_all: bool = False,
+    spend_credits: bool = False,
+    until: datetime | None = None,
+) -> bool:
+    """Compare and print the prices these pulls read. Returns whether everything could be read."""
+    if not any(result.pulls for result in results):
+        return True
+    report = compare_run(
+        engine,
+        sources,
+        config,
+        payouts,
+        results,
+        boards,
+        spend_credits=spend_credits,
+        until=until,
+        clock=utc_now,
+    )
+    typer.echo("")
+    for line in comparison_text.describe(report, config, payouts, show_all=show_all):
+        typer.echo(line)
+    for error in report.errors:
+        typer.echo(f"Second look: {error}", err=True)
+    return not report.errors
+
+
 @app.command("collect")
 def collect_command(
     config_path: ConfigPath = DEFAULT_CONFIG,
+    payouts_path: PayoutsPath = DEFAULT_PAYOUTS,
     dry_run: Annotated[
         bool, typer.Option("--dry-run", help="Show what is due without spending credits.")
     ] = False,
 ) -> None:
-    """Pull props for every game that is due now. Safe to run as often as you like."""
+    """Pull props for every game that is due now, and compare them. Safe to run as often as you like."""
     settings = load_settings()
-    config = CollectorConfig.load(config_path)
+    config, payouts = CollectorConfig.load(config_path), _payouts(payouts_path)
+    engine = create_engine(settings.database_url)
     with _sources(settings, config, config.sources) as sources:
         result = collect(
-            create_engine(settings.database_url),
+            engine,
             sources,
             config,
             apps=_apps(config),
@@ -127,8 +221,162 @@ def collect_command(
         _print_boards(result.boards)
         _print_sources(result.sources)
         _print_usage(sources)
-    if result.failed:
+        compared = _compare(engine, sources, config, payouts, result.sources, result.boards)
+    if result.failed or not compared:
         raise typer.Exit(1)
+
+
+@app.command("compare")
+def compare_command(
+    config_path: ConfigPath = DEFAULT_CONFIG,
+    payouts_path: PayoutsPath = DEFAULT_PAYOUTS,
+    show_all: Annotated[bool, typer.Option("--all", help="Show every line of the longer lists.")] = False,
+    today: Annotated[bool, typer.Option("--today", help="Only games in the next 24 hours. Faster.")] = False,
+    credits: Annotated[
+        bool,
+        typer.Option(
+            "--credits",
+            help="Also read the sources that cost credits, for the next 24 hours. Asks first.",
+        ),
+    ] = False,
+    yes: Annotated[bool, typer.Option("--yes", help="Spend the credits without asking.")] = False,
+) -> None:
+    """List the best picks of every game the free sources have, now."""
+    settings = load_settings()
+    config, payouts = CollectorConfig.load(config_path), _payouts(payouts_path)
+    engine = create_engine(settings.database_url)
+    names = [name for name, source in config.sources.items() if credits or source.monthly_credits is None]
+    with _sources(settings, config, names) as sources:
+        # The sources that ask come first, so that no price gets old while the question is open.
+        ask = (lambda source, games: True) if yes else _may_spend
+        window, until = (ONE_DAY, utc_now() + ONE_DAY) if today else (EVERY_GAME, None)
+        asked = {
+            source.provider.key: collect_now(engine, source, window=window, may_spend=ask, clock=utc_now)
+            for source in sorted(sources, key=lambda source: source.is_free)
+        }
+        results = [asked[source.provider.key] for source in sources]
+        boards = pull_boards(engine, _apps(config), clock=utc_now)
+        _print_boards(boards)
+        _print_sources(results)
+        compared = _compare(
+            engine,
+            sources,
+            config,
+            payouts,
+            results,
+            boards,
+            show_all=show_all,
+            spend_credits=credits,
+            until=until,
+        )
+        _print_usage(sources)
+    if any(result.failed for result in results) or any(board.error for board in boards) or not compared:
+        raise typer.Exit(1)
+
+
+@app.command("watch")
+def watch_command(
+    config_path: ConfigPath = DEFAULT_CONFIG,
+    payouts_path: PayoutsPath = DEFAULT_PAYOUTS,
+    minutes: Annotated[
+        int | None, typer.Option(min=1, help="Stop after this long. Otherwise it runs until Ctrl-C.")
+    ] = None,
+) -> None:
+    """Keep reading, and say when an app moves a line or a pick becomes worth it. Never spends credits."""
+    settings = load_settings()
+    config, payouts = CollectorConfig.load(config_path), _payouts(payouts_path)
+    fast = ", ".join(comparison_text.seller(name) for name in config.watch.apps)
+    typer.echo(
+        f"Reading {fast} every {config.watch.every_seconds} seconds and everything every "
+        f"{config.watch.everything_every_seconds}, or longer with many games. Press Ctrl-C to stop."
+    )
+    free = [name for name, source in config.sources.items() if source.monthly_credits is None]
+    with _sources(settings, config, free) as sources:
+        watcher = Watcher(
+            create_engine(settings.database_url),
+            sources,
+            _apps(config),
+            config,
+            payouts,
+            say=typer.echo,
+            clock=utc_now,
+        )
+        try:
+            watcher.run(utc_now() + timedelta(minutes=minutes) if minutes else None)
+        except KeyboardInterrupt:
+            typer.echo("Stopped")
+        except WatchStopped as error:
+            typer.echo(str(error), err=True)
+            raise typer.Exit(1) from None
+
+
+@app.command("grade")
+def grade_command(config_path: ConfigPath = DEFAULT_CONFIG) -> None:
+    """Grade the practice log's finished games from ESPN's box scores. Free."""
+    config = CollectorConfig.load(config_path)
+    with ExitStack() as stack:
+        result = grade(
+            create_engine(load_settings().database_url),
+            {sport: stack.enter_context(Espn(sport)) for sport in STATS},
+            timezone=config.timezone,
+            now=utc_now(),
+        )
+    typer.echo(f"Graded {result.bets} practice bets and {result.picks} app picks in {result.games} games")
+    typer.echo(f"Settled {slip_log.settle(create_engine(load_settings().database_url))} placed slips")
+    if result.waiting:
+        typer.echo(f"Not final yet: {'; '.join(result.waiting)}")
+    if result.not_found:
+        typer.echo(f"Not found at ESPN, so not graded: {', '.join(result.not_found)}")
+    for error in result.errors:
+        typer.echo(error, err=True)
+    if result.errors:
+        raise typer.Exit(1)
+
+
+@app.command("practice")
+def practice_command(
+    config_path: ConfigPath = DEFAULT_CONFIG, payouts_path: PayoutsPath = DEFAULT_PAYOUTS
+) -> None:
+    """Show how the practice log's ratings and app picks have held up, archive included."""
+    settings, config = load_settings(), CollectorConfig.load(config_path)
+    unchecked = {app for app, payouts in _payouts(payouts_path).items() if not payouts.verified}
+    if not settings.archive_database_url:
+        typer.echo("ARCHIVE_DATABASE_URL is not set, so archived ratings are left out", err=True)
+    with ExitStack() as stack:
+        urls = [url for url in (settings.archive_database_url, settings.database_url) if url]
+        connections = [stack.enter_context(create_engine(url).connect()) for url in urls]
+        ratings = practice_report.load(connections, config.timezone)
+        picks = practice_report.load_picks(connections, config.timezone)
+    for line in practice_report.describe(
+        ratings, picks, minimum=config.comparison.minimum_value, unchecked=unchecked
+    ):
+        typer.echo(line)
+
+
+@app.command("archive")
+def archive_command(
+    config_path: ConfigPath = DEFAULT_CONFIG,
+    delete: Annotated[
+        bool, typer.Option("--delete", help="Then delete the rows that match from the live database.")
+    ] = False,
+) -> None:
+    """Copy the live database's old rows to the archive, and check that the copy is the same."""
+    settings, config = load_settings(), CollectorConfig.load(config_path)
+    if not settings.archive_database_url:
+        raise typer.BadParameter("ARCHIVE_DATABASE_URL is not set")
+    live = create_engine(settings.database_url)
+    before = utc_now() - timedelta(days=config.storage.keep_days)
+    typer.echo(f"Rows of games that started before {before.astimezone(config.timezone):%b %-d, %-I:%M %p}:")
+    try:
+        moved = move_old_rows(
+            live, create_engine(settings.archive_database_url), before=before, delete_live=delete
+        )
+    except ArchiveError as error:
+        typer.echo(f"Stopped: {error}", err=True)
+        raise typer.Exit(1) from None
+    for table in moved:
+        typer.echo(f"  {table.name}: {table.matched} copied and the same, {table.deleted} deleted from live")
+    typer.echo(f"The live database is now {database_size(live) / 1024**2:.0f} MB")
 
 
 @app.command("collect-now")
@@ -138,13 +386,16 @@ def collect_now_command(
     ],
     config_path: ConfigPath = DEFAULT_CONFIG,
 ) -> None:
-    """Pull one source's odds for the next 24 hours now, whatever the schedule says.
+    """Pull one source's odds now, whatever the schedule says.
 
-    Free for fanduel. the_odds_api spends 1 credit per game and market.
+    Free for fanduel and pinnacle, for every game they list. the_odds_api spends 1 credit per game and
+    market, for the next 24 hours, and asks first.
     """
     settings = load_settings()
     with _sources(settings, CollectorConfig.load(config_path), [source_name]) as sources:
-        result = collect_now(create_engine(settings.database_url), sources[0], clock=utc_now)
+        result = collect_now(
+            create_engine(settings.database_url), sources[0], may_spend=_may_spend, clock=utc_now
+        )
         _print_sources([result])
         _print_usage(sources)
     if result.failed:
@@ -153,9 +404,10 @@ def collect_now_command(
 
 @app.command("collect-boards")
 def collect_boards(config_path: ConfigPath = DEFAULT_CONFIG) -> None:
-    """Store the configured apps' current lines now, whatever the schedule says. Free."""
+    """Save what changed on the configured apps now, whatever the schedule says. Free."""
     settings = load_settings()
-    boards = pull_boards(create_engine(settings.database_url), _apps(CollectorConfig.load(config_path)))
+    apps = _apps(CollectorConfig.load(config_path))
+    boards = pull_boards(create_engine(settings.database_url), apps, clock=utc_now)
     _print_boards(boards)
     if any(board.error for board in boards):
         raise typer.Exit(1)
@@ -190,3 +442,233 @@ def check_books(
             typer.echo(str(error), err=True)
             raise typer.Exit(1) from None
         _print_usage([source])
+
+
+@app.command("slip")
+def slip_command(
+    config_path: ConfigPath = DEFAULT_CONFIG,
+    payouts_path: PayoutsPath = DEFAULT_PAYOUTS,
+    strategy_path: StrategyPath = DEFAULT_STRATEGY,
+    app_name: Annotated[str, typer.Option("--app", help="The pick'em app.")] = "underdog",
+    legs: Annotated[
+        str | None, typer.Option(help="Leg numbers from the last list, like 1,3. Checks a slip of them.")
+    ] = None,
+    payout: Annotated[
+        float | None, typer.Option(help="The payout the app shows for the slip, boosts included, like 2.82.")
+    ] = None,
+    balance: Annotated[float | None, typer.Option(help="Your balance in the app, in dollars.")] = None,
+    stake: Annotated[float | None, typer.Option(help="What you mean to stake, in dollars.")] = None,
+    placed: Annotated[
+        bool, typer.Option("--placed", help="Save the slip as placed, to be graded after the games.")
+    ] = False,
+    funds: Annotated[str | None, typer.Option(help="cash or bonus, for --placed.")] = None,
+    wait: Annotated[
+        bool, typer.Option("--wait", help="If a price is too old, wait for the next one, up to 20 minutes.")
+    ] = False,
+) -> None:
+    """List the legs that pass the betting rules, or check a slip of them. Free: reads no paid source.
+
+    Without --legs: reads Pinnacle and the app now, and lists the legs that pass, numbered, with the best
+    slips. With --legs: reads them again and checks the slip at the payout the app shows. A slip that breaks a
+    rule is refused.
+    """
+    settings = load_settings()
+    config, payouts = CollectorConfig.load(config_path), _payouts(payouts_path)
+    rules = Rules.of(
+        Strategy.load(strategy_path),
+        minimum_edge=config.comparison.minimum_value,
+        fair_book=config.comparison.fair_book,
+    )
+    if app_name not in config.apps or app_name not in payouts:
+        raise typer.BadParameter(f"{app_name} is not under apps in {config_path} and in {payouts_path}")
+    if funds not in (None, "cash", "bonus"):
+        raise typer.BadParameter("--funds is cash or bonus")
+    money = {name: _money(name, value) for name, value in (("balance", balance), ("stake", stake))}
+    engine = create_engine(settings.database_url)
+    fair = [
+        name
+        for name, source in config.sources.items()
+        if source.monthly_credits is None and config.comparison.fair_book in source.books
+    ]
+    state = STATE_FOLDER / f"legs-{config.sport}-{app_name}.json"
+    if legs is not None:
+        if payout is None or money["balance"] is None:
+            raise typer.BadParameter("checking a slip needs --payout and --balance")
+        wanted = _saved_legs(state, legs)
+    with _sources(settings, config, fair) as sources:
+
+        def read() -> tuple[list[AppChance], bool]:
+            results = [collect_now(engine, source, window=ONE_DAY, clock=utc_now) for source in sources]
+            boards = pull_boards(engine, [APPS[app_name](config.sport)], clock=utc_now)
+            _print_boards(boards)
+            _print_sources(results)
+            failed = any(result.failed for result in results) or any(board.error for board in boards)
+            if not any(result.pulls for result in results):
+                return [], failed
+            report = compare_run(
+                engine, sources, config, payouts, results, boards, until=utc_now() + ONE_DAY, clock=utc_now
+            )
+            return [item for item in report.comparison.app_chances if item.line.source == app_name], failed
+
+        chances, failed = read()
+        if legs is None:
+            _list_legs(chances, rules, payouts, app_name, money["balance"], config, state)
+            if failed:
+                raise typer.Exit(1)
+            return
+
+        assert payout is not None and money["balance"] is not None  # Checked before reading.
+        reads = 0
+        while True:
+            found, missing = _find_legs(wanted, chances, payouts, config)
+            now = utc_now()
+            checked = [check_leg(pick, now, rules) for pick in found]
+            stale_only = all(leg.worth_it for leg in checked) and any(leg.stale for leg in checked)
+            if not (wait and stale_only and not missing and reads < READS_WHILE_WAITING):
+                break
+            typer.echo(
+                f"A {comparison_text.seller(rules.fair_book)} price is too old. Reading again in 2 minutes..."
+            )
+            time.sleep(READ_EVERY_SECONDS)
+            reads += 1
+            chances, failed = read()
+        check = check_slip(
+            checked,
+            payout=payout,
+            balance=money["balance"],
+            stake=money["stake"],
+            rules=rules,
+            missing=missing,
+        )
+        typer.echo("")
+        for line in slip_text.verdict(check, rules=rules, timezone=config.timezone):
+            typer.echo(line)
+        if placed:
+            if missing:
+                typer.echo(
+                    "Not saved: a leg is not on the app now. Add it to bets/placed_slips.yaml by hand."
+                )
+            elif money["stake"] is None:
+                raise typer.BadParameter("--placed needs --stake")
+            else:
+                with engine.begin() as connection:
+                    slip_id = slip_log.save_slip(
+                        connection,
+                        check,
+                        app=app_name,
+                        stake=money["stake"],
+                        balance=money["balance"],
+                        funds=funds,
+                        placed_at=utc_now(),
+                    )
+                typer.echo(f"Saved as placed slip {slip_id}. `slip-scanner grade` grades it after the games.")
+    if failed or not check.passed:
+        raise typer.Exit(1)
+
+
+@app.command("my-slips")
+def my_slips_command(config_path: ConfigPath = DEFAULT_CONFIG) -> None:
+    """Show every placed slip saved with `slip --placed`, with its legs' results and the money. Free."""
+    engine = create_engine(load_settings().database_url)
+    slip_log.settle(engine)
+    with engine.connect() as connection:
+        slips = slip_log.records(connection)
+    for line in slip_log.describe(slips, CollectorConfig.load(config_path).timezone):
+        typer.echo(line)
+
+
+def _money(name: str, value: float | None) -> Decimal | None:
+    if value is None:
+        return None
+    try:
+        amount = Decimal(str(value)).quantize(Decimal("0.01"))
+    except InvalidOperation:
+        raise typer.BadParameter(f"--{name} is an amount in dollars, like 130 or 2.50") from None
+    if amount <= 0:
+        raise typer.BadParameter(f"--{name} must be more than 0")
+    return amount
+
+
+def _list_legs(
+    chances: Sequence[AppChance],
+    rules: Rules,
+    payouts: Payouts,
+    app_name: str,
+    balance: Decimal | None,
+    config: CollectorConfig,
+    state: Path,
+) -> None:
+    now = utc_now()
+    if not chances:
+        fair = comparison_text.seller(rules.fair_book)
+        typer.echo(
+            f"\n{fair} has no prices for the {comparison_text.seller(app_name)} lines in the next 24 hours."
+        )
+    checked = [check_leg(pick, now, rules) for pick in app_picks(chances, payouts)]
+    worth = sorted((leg for leg in checked if leg.worth_it), key=lambda leg: leg.pick.edge or 0, reverse=True)
+    suggestions = best_slips(worth, payouts[app_name])
+    typer.echo("")
+    for line in slip_text.leg_list(
+        worth, suggestions, app=app_name, rules=rules, balance=balance, timezone=config.timezone
+    ):
+        typer.echo(line)
+    state.parent.mkdir(parents=True, exist_ok=True)
+    state.write_text(
+        json.dumps({"listed_at": now.isoformat(), "legs": [_saved(leg) for leg in worth]}, indent=1)
+    )
+
+
+def _saved(leg: Leg) -> dict[str, str]:
+    line = leg.pick.item.line
+    assert line.game is not None  # Lines without a game are not compared.
+    return {
+        "home_team": line.game.home_team,
+        "away_team": line.game.away_team,
+        "starts_at": line.game.starts_at.isoformat(),
+        "player": line.player,
+        "stat": leg.pick.item.key.stat,
+        "line": str(line.line),
+        "side": leg.pick.side,
+        "text": leg.text,
+    }
+
+
+def _saved_legs(state: Path, numbers: str) -> list[dict[str, str]]:
+    """The legs with these numbers in the last list."""
+    if not state.exists():
+        raise typer.BadParameter("no list of legs yet: run `slip-scanner slip` without --legs first")
+    saved = json.loads(state.read_text())
+    if utc_now() - datetime.fromisoformat(saved["listed_at"]) > ONE_DAY:
+        raise typer.BadParameter("the last list of legs is over a day old: run `slip-scanner slip` first")
+    try:
+        chosen = [int(number) for number in numbers.split(",")]
+    except ValueError:
+        raise typer.BadParameter("--legs is leg numbers from the list, like 1,3") from None
+    listed = saved["legs"]
+    if unknown := [number for number in chosen if not 1 <= number <= len(listed)]:
+        raise typer.BadParameter(f"the last list has no leg {', '.join(map(str, unknown))}")
+    if len(set(chosen)) < len(chosen):
+        raise typer.BadParameter("a leg is in --legs twice")
+    return [listed[number - 1] for number in chosen]
+
+
+def _find_legs(
+    wanted: Sequence[dict[str, str]], chances: Sequence[AppChance], payouts: Payouts, config: CollectorConfig
+) -> tuple[list[AppPick], list[str]]:
+    """The saved legs in this read, and the ones it does not have."""
+    found: list[AppPick] = []
+    missing: list[str] = []
+    for leg in wanted:
+        game = game_key(
+            leg["home_team"], leg["away_team"], datetime.fromisoformat(leg["starts_at"]), config.timezone
+        )
+        key = (game, player_key(leg["player"]), leg["stat"], Decimal(leg["line"]))
+        item = next(
+            (item for item in chances if (*item.key, item.line.line) == key),
+            None,
+        )
+        if item is None:
+            missing.append(leg["text"])
+        else:
+            found.append(pick_for(item, leg["side"], payouts.get(item.line.source)))
+    return found, missing

@@ -1,0 +1,43 @@
+FOUNDER RULES — apply to this message and everything you do for it:
+1. DO NOT ASSUME. DO NOT DECIDE ON THE FOUNDER'S BEHALF. Do exactly what was said,
+   ALL of it, in the form it was said: no batching, no re-sequencing, no
+   scoping-down, no "safer version", no "my call". If something truly cannot be
+   done as said, say so in ONE line and ask.
+2. EVIDENCE = ONLY the actual code, its callers, and fresh read-only queries/runs.
+   Documents, plan files, reports, subagent reports, memory, scratchpads, code
+   comments and earlier findings are NOT evidence. Never state them as fact and
+   NEVER seed a subagent prompt with their conclusions, numbers or file locations.
+3. Never say "fixed", "verified" or "root cause" unless you personally checked it
+   in this turn against code or data. Say who checked what.
+4. When told "don't make changes": no edits, no commits, no data writes.
+5. STOP ADDING RULES AND ASSUMPTIONS WITHOUT THE FOUNDER'S APPROVAL. Every rule,
+   filter, word list, threshold, mapping, interpretation or "it means X" that you
+   (or a subagent you brief) would add to code, a query, a page or a prompt must be
+   shown to the founder in plain words and approved BEFORE it is used. No "from
+   chat", no "by analogy", no "per the page". If you cannot proceed without one,
+   stop and ask.
+6. ALWAYS RELY ON PUBLIC DATA SOURCES. For any food / ingredient question (what a
+   name means, which food it is, its parent, family, variant, allergen, animal) the
+   answer comes from the public sources (Open Food Facts taxonomy, USDA FoodData
+   Central, FDA, FoodOn, LanguaL, EFSA FoodEx2), cited per row — never from your
+   own knowledge, word lists or guesses. The founder's decisions override a source.
+   If no source answers it, say "no source answers this" and ask; never invent.
+7. ALWAYS PERFORM ROOT CAUSE ANALYSIS. DETERMINE THE FULL PATH OF THE FUNCTIONALITY
+   THEN DEBUG FROM STEP 0 UNTIL THE END. DO NOT SELECT ONE STEP TO DEBUG AND FIX.
+   (Founder 2026-11-03 — why: picking one step wastes effort and time.) For every
+   issue: write out the whole path from the code itself (for Yetta: user message ->
+   her tool call -> handler -> engine/fetch -> filters -> facts -> result she reads
+   -> card -> her reply, plus counting/persistence), debug every step in order for
+   every case touched, bring the full list of causes, fix them together. Never say
+   "works" or "fixed" from tests of one piece; verify the whole path.
+8. FINISH WHAT YOU BUILD. (Founder 2026-11-18 — why: half-built work costs him time
+   and money.) A build is done only when its newest commit has passed the type
+   checks, `next build --turbopack`, the tests of the changed files, and one run of
+   the whole path on a test deployment: run them yourself right after the build; say
+   you are starting a heavy run, do not wait for an OK. A branch waiting for go-live
+   stays ready: unrelated new work goes on its own branch, a fix on it gets the same
+   checks before you report. Whatever you need from the founder is a numbered
+   question the first time you mention it, never a recommendation that sits. Keep one
+   list of what is left before go-live; answer "is it ready?" yes or no in the first
+   line, from that list. Record the checks per commit:
+   /usr/bin/python3 ~/.claude/hooks/build-checks.py record --dir <worktree> ...

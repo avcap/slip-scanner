@@ -17,7 +17,7 @@ from slip_scanner.collector.http import get
 from slip_scanner.collector.provider import ProviderError, ScheduledGame
 
 URL = "https://partner-api.prizepicks.com/projections"
-LEAGUE_IDS = {"basketball_nba": "7"}
+LEAGUE_IDS = {"basketball_nba": "7", "americanfootball_nfl": "9"}
 
 
 class PrizePicks:
@@ -30,6 +30,7 @@ class PrizePicks:
         transport: httpx.BaseTransport | None = None,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
+        self.sport = sport
         self._league_id = LEAGUE_IDS[sport]
         self._transport = transport
         self._sleep = sleep

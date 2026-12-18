@@ -6,6 +6,7 @@ from typing import Annotated, Any
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     CheckConstraint,
     DateTime,
     Double,
@@ -137,8 +138,23 @@ class CollectorRun(Base):
     error: Mapped[str | None]
 
 
+class GameRead(Base):
+    """One reading of one game's props, so the last time they were checked is known even when none changed."""
+
+    __tablename__ = "game_read"
+
+    collector_run_id: Mapped[int] = mapped_column(ForeignKey("collector_run.id"), primary_key=True)
+    game_id: Mapped[int] = mapped_column(ForeignKey("game.id"), primary_key=True, index=True)
+    read_at: Mapped[Timestamp]
+    # How many prices there were. 0 when the source had not posted any, or had taken them down.
+    prices: Mapped[int] = mapped_column(Integer)
+
+
 class PropSnapshot(Base):
-    """One sportsbook's price for one prop at one moment. Append-only.
+    """One sportsbook's price for one prop, from the moment it was first seen. Append-only.
+
+    A row is added only when a line is new, its price changes, or the book takes it down. So the price at any
+    moment is the latest row at that moment, as long as `game_read` shows the game was still being read.
 
     Partitioned by month of captured_at, so every key has to include that column. The partitions are created
     by slip_scanner.db.partitions, not by migrations.
@@ -148,32 +164,22 @@ class PropSnapshot(Base):
     __table_args__ = (
         PrimaryKeyConstraint("id", "captured_at"),
         UniqueConstraint(
-            "collector_run_id",
-            "sportsbook_id",
             "game_id",
             "player_alias_id",
             "stat_alias_id",
+            "sportsbook_id",
             "line",
             "captured_at",
-            name="uq_prop_snapshot_run_prop",
+            name="uq_prop_snapshot_price",
         ),
-        CheckConstraint("over_price IS NOT NULL OR under_price IS NOT NULL", name="has_price"),
+        CheckConstraint("removed = (over_price IS NULL AND under_price IS NULL)", name="removed"),
         CheckConstraint("over_price <= -100 OR over_price >= 100", name="over_price"),
         CheckConstraint("under_price <= -100 OR under_price >= 100", name="under_price"),
-        # Latest and closing price lookups for one prop.
-        Index(
-            "ix_prop_snapshot_prop_captured_at",
-            "game_id",
-            "player_alias_id",
-            "stat_alias_id",
-            "sportsbook_id",
-            "captured_at",
-        ),
         {"postgresql_partition_by": "RANGE (captured_at)"},
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True))
-    collector_run_id: Mapped[int] = mapped_column(ForeignKey("collector_run.id"))
+    collector_run_id: Mapped[int] = mapped_column(ForeignKey("collector_run.id"), index=True)
     sportsbook_id: Mapped[int] = mapped_column(ForeignKey("sportsbook.id"))
     game_id: Mapped[int] = mapped_column(ForeignKey("game.id"))
     player_alias_id: Mapped[int] = mapped_column(ForeignKey("player_alias.id"))
@@ -181,16 +187,126 @@ class PropSnapshot(Base):
     line: Mapped[Line]
     over_price: Mapped[int | None] = mapped_column(Integer)
     under_price: Mapped[int | None] = mapped_column(Integer)
+    # The book no longer offers this line.
+    removed: Mapped[bool] = mapped_column(Boolean, server_default="false")
     captured_at: Mapped[Timestamp]
     provider_updated_at: Mapped[Timestamp | None]
 
 
+class PracticeBet(Base):
+    """A bet the line comparison rated. Nothing was staked: it is graded to see whether the ratings hold up.
+
+    A bet is rated on every run, and gets a new row when either of the two prices has changed.
+    """
+
+    __tablename__ = "practice_bet"
+    __table_args__ = (
+        UniqueConstraint(
+            "price_snapshot_id",
+            "price_captured_at",
+            "fair_snapshot_id",
+            "fair_captured_at",
+            "side",
+            name="uq_practice_bet_prices_side",
+        ),
+        Index("ix_practice_bet_fair_snapshot", "fair_snapshot_id", "fair_captured_at"),
+        ForeignKeyConstraint(
+            ["price_snapshot_id", "price_captured_at"],
+            ["prop_snapshot.id", "prop_snapshot.captured_at"],
+            name="fk_practice_bet_price_snapshot",
+        ),
+        ForeignKeyConstraint(
+            ["fair_snapshot_id", "fair_captured_at"],
+            ["prop_snapshot.id", "prop_snapshot.captured_at"],
+            name="fk_practice_bet_fair_snapshot",
+        ),
+        CheckConstraint("side IN ('over', 'under')", name="side"),
+        CheckConstraint("fair_multiplicative > 0 AND fair_multiplicative < 1", name="fair_multiplicative"),
+        CheckConstraint("fair_power > 0 AND fair_power < 1", name="fair_power"),
+        CheckConstraint(
+            "result IN ('pending', 'won', 'lost', 'push', 'void', 'not_found')",
+            name="result",
+        ),
+        CheckConstraint("(result = 'pending') = (graded_at IS NULL)", name="graded_at"),
+        CheckConstraint(
+            "(result IN ('won', 'lost', 'push')) = (actual_value IS NOT NULL)", name="actual_value"
+        ),
+    )
+
+    id: Mapped[Id]
+    rated_at: Mapped[Timestamp] = mapped_column(server_default=func.now())
+    # The price the bet would have been placed at, and the sharp price it was judged by.
+    price_snapshot_id: Mapped[int] = mapped_column(BigInteger)
+    price_captured_at: Mapped[Timestamp]
+    fair_snapshot_id: Mapped[int] = mapped_column(BigInteger)
+    fair_captured_at: Mapped[Timestamp]
+    side: Mapped[str]
+    # Fair probability of this side by each devig method.
+    fair_multiplicative: Mapped[float]
+    fair_power: Mapped[float]
+    # Net EV per 1 staked, at the lower of the two probabilities.
+    value: Mapped[float]
+    # Whether it reached the cut-off on both looks, and the cut-off at the time.
+    flagged: Mapped[bool]
+    minimum_value: Mapped[float]
+    # not_found: the player is in neither the box score nor the rosters, so the bet cannot be graded.
+    result: Mapped[str] = mapped_column(server_default="pending")
+    actual_value: Mapped[Line | None]
+    graded_at: Mapped[Timestamp | None]
+
+
+class PracticePick(Base):
+    """A pick'em app pick the line comparison listed. Like PracticeBet, for apps, which pay per entry."""
+
+    __tablename__ = "practice_pick"
+    __table_args__ = (
+        UniqueConstraint(
+            "board_line_id", "fair_snapshot_id", "fair_captured_at", "side", name="uq_practice_pick_line_side"
+        ),
+        Index("ix_practice_pick_fair_snapshot", "fair_snapshot_id", "fair_captured_at"),
+        ForeignKeyConstraint(
+            ["fair_snapshot_id", "fair_captured_at"],
+            ["prop_snapshot.id", "prop_snapshot.captured_at"],
+            name="fk_practice_pick_fair_snapshot",
+        ),
+        CheckConstraint("side IN ('over', 'under')", name="side"),
+        CheckConstraint("fair_multiplicative > 0 AND fair_multiplicative < 1", name="fair_multiplicative"),
+        CheckConstraint("fair_power > 0 AND fair_power < 1", name="fair_power"),
+        CheckConstraint("needs > 0", name="needs"),
+        CheckConstraint(
+            "result IN ('pending', 'won', 'lost', 'push', 'void', 'not_found')",
+            name="result",
+        ),
+        CheckConstraint("(result = 'pending') = (graded_at IS NULL)", name="graded_at"),
+        CheckConstraint(
+            "(result IN ('won', 'lost', 'push')) = (actual_value IS NOT NULL)", name="actual_value"
+        ),
+    )
+
+    id: Mapped[Id]
+    rated_at: Mapped[Timestamp] = mapped_column(server_default=func.now())
+    board_line_id: Mapped[int] = mapped_column(ForeignKey("board_line.id"))
+    fair_snapshot_id: Mapped[int] = mapped_column(BigInteger)
+    fair_captured_at: Mapped[Timestamp]
+    side: Mapped[str]
+    fair_multiplicative: Mapped[float]
+    fair_power: Mapped[float]
+    # The chance at which the pick broke even, by config/payouts.yaml at the time. Null without payouts.
+    needs: Mapped[float | None]
+    result: Mapped[str] = mapped_column(server_default="pending")
+    actual_value: Mapped[Line | None]
+    graded_at: Mapped[Timestamp | None]
+
+
 class BoardImport(Base):
+    """One reading of an app's board, whether or not any line had changed."""
+
     __tablename__ = "board_import"
     __table_args__ = (Index(None, "source_id", "imported_at"),)
 
     id: Mapped[Id]
     source_id: Mapped[int] = mapped_column(ForeignKey("source.id"))
+    # What was read: the app and the sport. Each has its own history of lines.
     adapter: Mapped[str]
     file_name: Mapped[str | None]
     file_sha256: Mapped[str | None]
@@ -198,11 +314,19 @@ class BoardImport(Base):
 
 
 class BoardLine(Base):
+    """One app line, from the import that first saw it. Like PropSnapshot, a row is added only on a change."""
+
     __tablename__ = "board_line"
     __table_args__ = (
         # Named by hand: the generated name is over Postgres's 63-character limit.
         UniqueConstraint(
-            "board_import_id", "player_alias_id", "stat_alias_id", "line", name="uq_board_line_import_prop"
+            "board_import_id",
+            "player_alias_id",
+            "stat_alias_id",
+            "line",
+            "game_id",
+            name="uq_board_line_import_prop",
+            postgresql_nulls_not_distinct=True,
         ),
         CheckConstraint("over_multiplier > 0", name="over_multiplier"),
         CheckConstraint("under_multiplier > 0", name="under_multiplier"),
@@ -218,6 +342,8 @@ class BoardLine(Base):
     # never gives one, like PrizePicks.
     over_multiplier: Mapped[Multiplier | None]
     under_multiplier: Mapped[Multiplier | None]
+    # The app took the line down before the game started.
+    removed: Mapped[bool] = mapped_column(Boolean, server_default="false")
 
 
 class Slip(Base):
@@ -232,6 +358,7 @@ class Slip(Base):
         CheckConstraint("stake > 0", name="stake"),
         CheckConstraint("payout_amount >= 0", name="payout_amount"),
         CheckConstraint("bankroll > 0", name="bankroll"),
+        CheckConstraint("funds IN ('cash', 'bonus')", name="funds"),
     )
 
     id: Mapped[Id]
@@ -250,6 +377,12 @@ class Slip(Base):
     settled_at: Mapped[Timestamp | None]
     # Total returned, stake included.
     payout_amount: Mapped[Money | None]
+    # The app's cash or its bonus money. Null when not given.
+    funds: Mapped[str | None]
+    # Whether it passed the betting rules in slips.py when it was checked, and what it broke. Null when
+    # unchecked.
+    rules_passed: Mapped[bool | None]
+    rule_problems: Mapped[str | None]
 
     legs: Mapped[list["SlipLeg"]] = relationship(
         back_populates="slip", cascade="all, delete-orphan", order_by="SlipLeg.leg_no"
@@ -265,6 +398,10 @@ class SlipLeg(Base):
         CheckConstraint("result IN ('pending', 'hit', 'miss', 'push', 'void')", name="result"),
         CheckConstraint("fair_probability > 0 AND fair_probability < 1", name="fair_probability"),
         CheckConstraint("closing_probability > 0 AND closing_probability < 1", name="closing_probability"),
+        CheckConstraint(
+            "practice_pick_id IS NOT NULL OR (player_id IS NOT NULL AND stat_type_id IS NOT NULL)",
+            name="identified",
+        ),
     )
 
     id: Mapped[Id]
@@ -272,8 +409,10 @@ class SlipLeg(Base):
     leg_no: Mapped[int] = mapped_column(SmallInteger)
     board_line_id: Mapped[int | None] = mapped_column(ForeignKey("board_line.id"), index=True)
     game_id: Mapped[int | None] = mapped_column(ForeignKey("game.id"), index=True)
-    player_id: Mapped[int] = mapped_column(ForeignKey("player.id"), index=True)
-    stat_type_id: Mapped[int] = mapped_column(ForeignKey("stat_type.id"))
+    # The app pick in the practice log that this leg is, which `grade` grades.
+    practice_pick_id: Mapped[int | None] = mapped_column(ForeignKey("practice_pick.id"), index=True)
+    player_id: Mapped[int | None] = mapped_column(ForeignKey("player.id"), index=True)
+    stat_type_id: Mapped[int | None] = mapped_column(ForeignKey("stat_type.id"))
     side: Mapped[str]
     line: Mapped[Line]
     # Probability of the side played, at the time it was played and at close.

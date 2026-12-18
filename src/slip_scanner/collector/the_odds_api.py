@@ -29,7 +29,7 @@ class TheOddsApi:
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self._api_key = api_key
-        self._sport = sport
+        self.sport = sport
         self._sleep = sleep
         self._client = httpx.Client(base_url=BASE_URL, timeout=15, transport=transport)
         self._requested = False
@@ -49,7 +49,7 @@ class TheOddsApi:
 
     def games(self, start: datetime, end: datetime) -> list[ScheduledGame]:
         events = self._get(
-            f"/sports/{self._sport}/events",
+            f"/sports/{self.sport}/events",
             {"commenceTimeFrom": _format_time(start), "commenceTimeTo": _format_time(end)},
         )
         return [
@@ -64,7 +64,7 @@ class TheOddsApi:
 
     def props(self, game_id: str, markets: Sequence[str], books: Sequence[str]) -> list[PropQuote]:
         event = self._get(
-            f"/sports/{self._sport}/events/{game_id}/odds",
+            f"/sports/{self.sport}/events/{game_id}/odds",
             {"markets": ",".join(markets), "bookmakers": ",".join(books), "oddsFormat": "american"},
         )
         return [

@@ -200,7 +200,7 @@ def test_slip_leg_constraints(session, prop, overrides, constraint):
 
 @pytest.mark.parametrize(
     ("prices", "constraint"),
-    [((None, None), "ck_prop_snapshot_has_price"), ((50, -110), "ck_prop_snapshot_over_price")],
+    [((None, None), "ck_prop_snapshot_removed"), ((50, -110), "ck_prop_snapshot_over_price")],
 )
 def test_snapshot_price_constraints(session, prop, prices, constraint):
     existing = prop["snapshot"]

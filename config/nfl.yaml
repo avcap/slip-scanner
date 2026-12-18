@@ -1,0 +1,47 @@
+# The NFL version of collector.yaml, which explains each setting. Used by `picks.sh --nfl`.
+sport: americanfootball_nfl
+timezone: America/New_York
+
+sources:
+  # Pinnacle has the most props, so its list is the longest. Touchdowns are left out: the sites do not count the
+  # same ones, and the sportsbooks only offer the over.
+  pinnacle:
+    books: [pinnacle]
+    markets: &all
+      - player_pass_yds
+      - player_pass_completions
+      - player_pass_attempts
+      - player_pass_tds
+      - player_pass_interceptions
+      - player_rush_yds
+      - player_rush_attempts
+      - player_receptions
+      - player_reception_yds
+      - player_field_goals
+  fanduel:
+    books: [fanduel]
+    markets: [player_pass_yds, player_pass_tds, player_rush_yds, player_receptions, player_reception_yds]
+  # DraftKings' own site refuses to be read by a program. This costs 10 credits per game, so it is only read when
+  # asked for with --draftkings, for games in the next 24 hours.
+  the_odds_api:
+    monthly_credits: 500
+    books: [draftkings]
+    markets: *all
+
+apps: [underdog, sleeper, prizepicks]
+
+pulls:
+  closing:
+    minutes_before_tip: 90
+
+comparison:
+  fair_book: pinnacle
+  minimum_value: 0.03
+
+watch:
+  apps: [underdog, sleeper]
+  every_seconds: 30
+  everything_every_seconds: 120
+
+storage:
+  keep_days: 14

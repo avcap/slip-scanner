@@ -8,6 +8,8 @@ from zoneinfo import ZoneInfo
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from slip_scanner.matching import STATS
+
 
 class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -58,14 +60,52 @@ class SourceConfig(_Strict):
     _unique = field_validator("books", "markets")(_reject_duplicates)
 
 
+class ComparisonConfig(_Strict):
+    # The book whose price is taken as the true one.
+    fair_book: str
+    # Flag a bet worth at least this much more than it costs. 0.03 is 3%.
+    minimum_value: float = Field(ge=0, lt=1)
+
+
+class StorageConfig(_Strict):
+    # How long the live database keeps a game's rows after it starts.
+    keep_days: int = Field(gt=0)
+
+
+class WatchConfig(_Strict):
+    # The apps that are read every time.
+    apps: Names
+    every_seconds: int = Field(ge=10)
+    # Every book and app, this often.
+    everything_every_seconds: int = Field(ge=60)
+
+
 class CollectorConfig(_Strict):
     sport: str
     timezone: ZoneInfo
     sources: dict[str, SourceConfig] = Field(min_length=1)
     apps: tuple[str, ...] = ()
     pulls: dict[str, WindowPull | BeforeTipPull] = Field(min_length=1)
+    comparison: ComparisonConfig
+    storage: StorageConfig
+    watch: WatchConfig
 
     _unique = field_validator("apps")(_reject_duplicates)
+
+    @field_validator("sport")
+    @classmethod
+    def check_sport(cls, sport: str) -> str:
+        if sport not in STATS:
+            raise ValueError(f"unknown sport; known: {', '.join(STATS)}")
+        return sport
+
+    @model_validator(mode="after")
+    def check_fair_book(self) -> "CollectorConfig":
+        if not any(self.comparison.fair_book in source.books for source in self.sources.values()):
+            raise ValueError(f"no source collects the fair book {self.comparison.fair_book}")
+        if unknown := set(self.watch.apps) - set(self.apps):
+            raise ValueError(f"watch lists apps that are not under apps: {', '.join(sorted(unknown))}")
+        return self
 
     @classmethod
     def load(cls, path: Path) -> "CollectorConfig":

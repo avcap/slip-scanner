@@ -1,0 +1,47 @@
+# What each pick'em app pays: the total returned per 1 staked, by number of correct picks. Edit this when an app
+# changes its payouts. `verified` is for you: set it to true once the numbers match what the app shows you.
+# An app that is not listed here gets no edge.
+
+underdog:
+  verified: false
+  # Underdog's own page refuses to be read by a program. Two separate projects list the same numbers: one read that
+  # page on 2026-10-23, and one read them in the app on 2026-10-08. They disagree on the 4-pick Flex (6 or 7.2 for
+  # all correct), so it is left out. Underdog's line data values a normal pick at 1.87, which fits 3.5x for two and
+  # 6.5x for three.
+  source: github.com/rikko1012/grader and github.com/tjjerome/Sportstradamus
+  note: Two picks from the same game can pay less.
+  entries:
+    - {name: 2-pick Standard, picks: 2, pays: {2: 3.5}}
+    - {name: 3-pick Standard, picks: 3, pays: {3: 6.5}}
+    - {name: 4-pick Standard, picks: 4, pays: {4: 12}}
+    - {name: 5-pick Standard, picks: 5, pays: {5: 20}}
+    - {name: 6-pick Standard, picks: 6, pays: {6: 35}}
+    - {name: 3-pick Flex, picks: 3, pays: {3: 3.25, 2: 1.09}}
+    - {name: 5-pick Flex, picks: 5, pays: {5: 10, 4: 2.5}}
+    - {name: 6-pick Flex, picks: 6, pays: {6: 25, 5: 2.6, 4: 0.25}}
+
+sleeper:
+  verified: false
+  # Sleeper publishes no table. Each side of each line has its own payout in the line data, and one project found in
+  # the app that two picks pay exactly those multiplied. It measured 1.08 times that for three picks, which is not
+  # used here. For four or more there are only estimates.
+  source: github.com/tjjerome/Sportstradamus
+  priced_per_pick: true
+  entries:
+    - {name: 2-pick Max, picks: 2, pays: {2: 1}}
+
+prizepicks:
+  verified: false
+  # Read on 2026-12-17. "Base" payouts: PrizePicks can change them for a specific combination of picks.
+  source: https://www.prizepicks.com/help-center/payouts
+  entries:
+    - {name: 2-pick Power, picks: 2, pays: {2: 3}}
+    - {name: 3-pick Power, picks: 3, pays: {3: 6}}
+    - {name: 4-pick Power, picks: 4, pays: {4: 10}}
+    - {name: 5-pick Power, picks: 5, pays: {5: 20}}
+    - {name: 6-pick Power, picks: 6, pays: {6: 37.5}}
+    - {name: 2-pick Flex, picks: 2, pays: {2: 2, 1: 0.5}}
+    - {name: 3-pick Flex, picks: 3, pays: {3: 3, 2: 1}}
+    - {name: 4-pick Flex, picks: 4, pays: {4: 6, 3: 1.5}}
+    - {name: 5-pick Flex, picks: 5, pays: {5: 10, 4: 2, 3: 0.4}}
+    - {name: 6-pick Flex, picks: 6, pays: {6: 25, 5: 2, 4: 0.4}}

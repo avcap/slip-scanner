@@ -1,5 +1,6 @@
 """Requests to public addresses that need no key or login."""
 
+import time
 from collections.abc import Callable, Mapping
 
 import httpx
@@ -7,6 +8,7 @@ import httpx
 from slip_scanner.collector.provider import ProviderError
 
 RETRY_WAITS = (5.0, 30.0)
+SECONDS_BETWEEN_REQUESTS = 1.0
 
 
 def get(
@@ -28,3 +30,38 @@ def get(
         if wait is not None:
             sleep(wait)
     raise problem
+
+
+class PublicSite:
+    """A site read one request at a time, with a pause in between."""
+
+    def __init__(
+        self,
+        name: str,
+        base_url: str,
+        *,
+        headers: Mapping[str, str] | None = None,
+        transport: httpx.BaseTransport | None = None,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
+        self._name = name
+        self._base_url = base_url
+        self._sleep = sleep
+        self._client = httpx.Client(timeout=30, transport=transport, headers=headers)
+        self._requested = False
+
+    def close(self) -> None:
+        self._client.close()
+
+    def read[T](self, path: str, params: Mapping[str, str], parse: Callable[[httpx.Response], T]) -> T:
+        """Parse one answer. An answer that no longer fits is reported as a changed format."""
+        if self._requested:
+            self._sleep(SECONDS_BETWEEN_REQUESTS)
+        self._requested = True
+        response = get(self._client, f"{self._base_url}/{path}", params, self._sleep)
+        try:
+            return parse(response)
+        except (LookupError, TypeError, ValueError, AttributeError, ArithmeticError) as error:
+            raise ProviderError(
+                f"{self._name}'s format changed: {type(error).__name__} {error}", fatal=True
+            ) from error

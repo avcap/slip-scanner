@@ -1,0 +1,13 @@
+# The rules every slip must pass before it is placed. `slip-scanner slip` refuses a slip that breaks one.
+# Edit the numbers here; the rules themselves are in src/slip_scanner/slips.py.
+#
+# Also in force, from config/collector.yaml and config/nfl.yaml:
+#   minimum_value: 0.03, so every leg, and the whole slip, must be worth at least 3% more than it costs.
+#   fair_book: pinnacle, so every leg needs Pinnacle's price on the same line. No estimates.
+
+# Pinnacle's price may be at most this old when a slip is checked. Approved for alerts on 2026-12-17.
+max_price_age_minutes: 5
+
+# Stakes: a quarter of the Kelly stake, and never more than 2% of the app balance. From the plan.
+kelly_fraction: 0.25
+max_stake_share: 0.02

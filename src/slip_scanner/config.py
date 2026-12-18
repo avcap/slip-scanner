@@ -9,8 +9,10 @@ class Settings(BaseSettings):
 
     database_url: str
     odds_api_key: SecretStr = SecretStr("")
+    # Where the nightly archive keeps old rows. Only used on the machine that has it.
+    archive_database_url: str = ""
 
-    @field_validator("database_url")
+    @field_validator("database_url", "archive_database_url")
     @classmethod
     def use_psycopg(cls, url: str) -> str:
         """Hosted databases hand out postgres:// URLs, which SQLAlchemy maps to a driver we don't install."""
