@@ -12,5 +12,7 @@ BETTING RULES — apply whenever you analyze bets, picks, slips, props or odds, 
 4. Stake: quarter Kelly, never more than 2% of the app balance and never more than $5 on one slip. Ask for the
    balance and the payout shown.
 5. Free data only: no DraftKings credits without the founder's yes. No app logins, no automated bet placement.
-6. Commands, times and what to ask the founder: RUNBOOK.md in the slip-scanner repo
+6. When to scan for a slip to place: NBA about 1 hour before tip-off, NFL about 90 minutes before kickoff.
+   An earlier scan is for looking only. Say how long before the game a scan was run.
+7. Commands, times and what to ask the founder: RUNBOOK.md in the slip-scanner repo
    (on the Mac: ~/slip-scanner/RUNBOOK.md).

@@ -39,6 +39,10 @@ class Strategy(BaseModel):
     max_stake_share: float = Field(gt=0, le=1)
     max_stake: Decimal = Field(gt=0)
     fair_books: tuple[str, ...] = Field(min_length=1)
+    # By sport: how long `slip --keep-watching` keeps scanning.
+    watch_minutes: dict[str, int]
+    watch_every_minutes: int = Field(ge=1)
+    watch_stops_at_legs: int = Field(ge=1)
 
     @classmethod
     def load(cls, path: Path) -> "Strategy":

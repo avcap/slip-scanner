@@ -3,6 +3,7 @@
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import select
@@ -16,7 +17,7 @@ from slip_scanner.comparison.compare import AppPrice, BookPrice, Game, compare
 from slip_scanner.db.models import Slip, SlipLeg
 from slip_scanner.payouts import AppPayouts, Entry
 from slip_scanner.practice.espn import GameResult, GameState, PlayerResult
-from slip_scanner.slips import Rules, best_slips, check_leg, check_slip, pick_for, stake_limit
+from slip_scanner.slips import Rules, Strategy, best_slips, check_leg, check_slip, pick_for, stake_limit
 
 CONFIG_FILE = Path(__file__).parents[1] / "config" / "collector.yaml"
 TEAMS = ("Boston Celtics", "Washington Wizards")
@@ -87,6 +88,8 @@ def run(clean_engine, monkeypatch, tmp_path):
     monkeypatch.setenv("ODDS_API_KEY", "")
     monkeypatch.setattr(cli, "STATE_FOLDER", tmp_path)
     monkeypatch.setattr(cli, "READ_EVERY_SECONDS", 0)
+    slept = []
+    monkeypatch.setattr(cli, "time", SimpleNamespace(sleep=slept.append))
 
     def run(
         command, *options, now=BEFORE, quotes=(*GOOD, *FLIP), fanduel=(), lines=LINES, box=(), updated_at=None
@@ -108,6 +111,7 @@ def run(clean_engine, monkeypatch, tmp_path):
         monkeypatch.setattr(cli, "utc_now", lambda: now)
         return CliRunner().invoke(cli.app, [command, *options, "--config", str(CONFIG_FILE)])
 
+    run.slept = slept
     return run
 
 
@@ -394,3 +398,52 @@ def test_a_book_passes_a_leg_only_with_a_fresh_price_worth_the_minimum():
     assert (alone.passed_by, alone.worth_it, alone.stale) == ((), True, True)
     with pytest.raises(ValueError, match="needs a fair book's price"):
         check_leg({}, BEFORE, RULES)
+
+
+def test_keep_watching_scans_again_and_stops_as_soon_as_two_legs_pass(run, monkeypatch):
+    reads = iter([(GOOD[0], *FLIP), (GOOD[0], *FLIP)])
+    original = Site.props
+
+    def props(self, game_id, markets, books):
+        if self.key == "pinnacle":
+            self.quotes = next(reads, (*GOOD, *FLIP))
+        return original(self, game_id, markets, books)
+
+    monkeypatch.setattr(Site, "props", props)
+    result = run("slip", "--keep-watching")
+    assert result.exit_code == 0, result.output
+    assert "scan 1 of 13: 1 legs pass now. Next scan in 5 minutes." in result.output
+    assert "scan 2 of 13: 1 legs pass now." in result.output
+    assert run.slept == [300, 300]  # Five minutes, in seconds, before each of the two later scans.
+    assert "scan 3 of 13: " not in result.output.replace("at scan 3 of 13: ", "")
+    assert "LEGS THAT PASS THE RULES on Underdog: 2." in result.output
+    assert result.output.count("LEGS THAT PASS THE RULES") == 1
+    assert result.output.endswith("STOPPED WATCHING at scan 3 of 13: 2 legs pass now.\n")
+    # The numbers of that last list are the ones a slip is checked by.
+    assert run("slip", "--legs", "1,2", *SLIP).exit_code == 0
+
+
+def test_keep_watching_stops_after_the_last_scan_when_nothing_passes(run):
+    result = run("slip", "--keep-watching", quotes=FLIP)
+    assert "scan 12 of 13: 0 legs pass now." in result.output
+    assert result.output.count("LEGS THAT PASS THE RULES") == 1
+    assert "NO BET: fewer than 2 legs pass." in result.output
+    assert result.output.endswith("STOPPED WATCHING after 60 minutes: fewer than 2 legs passed.\n")
+
+
+def test_the_watch_is_an_hour_for_the_nba_and_ninety_minutes_for_the_nfl():
+    strategy = Strategy.load(CONFIG_FILE.parent / "strategy.yaml")
+    assert strategy.watch_minutes == {"basketball_nba": 60, "americanfootball_nfl": 90}
+    assert (strategy.watch_every_minutes, strategy.watch_stops_at_legs) == (5, 2)
+
+
+def test_keep_watching_does_not_count_a_leg_whose_only_good_price_is_too_old(run):
+    result = run("slip", "--keep-watching", **STALE)
+    assert "scan 12 of 13: 0 legs pass now." in result.output
+    assert "NOT PASSED NOW" in result.output
+    assert "STOPPED WATCHING after 60 minutes: fewer than 2 legs passed." in result.output
+
+
+def test_keep_watching_does_not_check_a_slip(run):
+    result = run("slip", "--keep-watching", "--legs", "1,2", *SLIP)
+    assert (result.exit_code, "does not go with --legs" in result.output) == (2, True)

@@ -26,6 +26,10 @@ from slip_scanner.pricing.odds import american_to_decimal
 
 SPORT_NAMES = {"basketball_nba": "NBA", "americanfootball_nfl": "NFL"}
 BAND_EDGES = (-0.05, 0.0, 0.01, 0.02, 0.03, 0.05)
+# How long before the game a pick was rated, latest first: under this many minutes, and its name. 60 and 90
+# are when to scan for a slip to place, for the NBA and the NFL.
+TAKEN = ((60, "under 1 hour"), (90, "1 hour to 90 min"), (180, "1.5 to 3 hours"))
+TAKEN_EARLIEST = "over 3 hours"
 
 
 @dataclass(frozen=True)
@@ -66,6 +70,15 @@ class Pick:
     result: str
     # The book whose fair price rated it.
     book: str = "pinnacle"
+    # How long before the game started it was rated. None when that is not known.
+    minutes_before: float | None = None
+
+    @property
+    def taken(self) -> str | None:
+        """The name of the stretch before the game it was rated in."""
+        if self.minutes_before is None:
+            return None
+        return next((name for limit, name in TAKEN if self.minutes_before < limit), TAKEN_EARLIEST)
 
     @property
     def edge(self) -> float | None:
@@ -143,6 +156,7 @@ def load_picks(connections: Sequence[Connection], timezone: ZoneInfo) -> list[Pi
             PracticePick.fair_power,
             PracticePick.needs,
             PracticePick.result,
+            PracticePick.rated_at,
             BoardLine.line,
             Source.key.label("app"),
             Sportsbook.key.label("book"),
@@ -174,6 +188,7 @@ def load_picks(connections: Sequence[Connection], timezone: ZoneInfo) -> list[Pi
                 needs=row.needs,
                 result=row.result,
                 book=row.book,
+                minutes_before=(row.starts_at - row.rated_at).total_seconds() / 60,
             )
     return sorted(picks.values(), key=lambda pick: pick.id)
 
@@ -245,6 +260,16 @@ def _describe_picks(picks: Collection[Pick], minimum: float, unchecked: Set[str]
             yield _pick_row(app, chosen)
             if good := [pick for pick in chosen if pick.edge is not None and pick.edge >= minimum]:
                 yield _pick_row(f"{minimum:+.0%} or more", good)
+    yield "\nEarly against late: the picks by how long before the game they were rated, all apps together."
+    yield "A line counts once in each stretch it was rated in, at its last side there."
+    for book in sorted(by_book, reverse=True):
+        yield f"  By {SELLERS.get(book, book)}'s fair price:"
+        graded = [pick for pick in picks if pick.book == book and pick.result in ("won", "lost")]
+        for name in (*(name for _, name in TAKEN), TAKEN_EARLIEST):
+            if chosen := list({pick.line: pick for pick in graded if pick.taken == name}.values()):
+                yield _pick_row(name, chosen)
+                if good := [pick for pick in chosen if pick.edge is not None and pick.edge >= minimum]:
+                    yield _pick_row(f"{minimum:+.0%} or more", good)
     if unsure := sorted(unchecked & {app for by_app in by_book.values() for app in by_app}):
         yield f'  Payouts not checked by you, so "needed" may be wrong: {", ".join(unsure)}'
 

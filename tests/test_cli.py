@@ -123,8 +123,9 @@ def test_from_the_prices_to_the_graded_report(run, clean_engine):
     ]
     # Pinnacle makes the under the better side, which lost. FanDuel has it even, and the over won.
     assert "App picks: 3 lost, 3 won\n" in report.output
+    every_pick_once = report.output.split("Early against late")[0]
     table = [
-        line.split()[:6] for line in report.output.splitlines() if "only one game" in line or "By " in line
+        line.split()[:6] for line in every_pick_once.splitlines() if "only one game" in line or "By " in line
     ]
     assert [row for row in table if row[0] in ("By", "prizepicks", "sleeper", "underdog")] == [
         ["By", "Pinnacle's", "fair", "price:"],

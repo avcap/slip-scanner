@@ -1,3 +1,4 @@
+import re
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from itertools import count
@@ -329,11 +330,16 @@ def test_the_report_counts_each_app_pick_once_at_its_last_side(clean_engine):
     run(clean_engine, FakeResults(scored("Jayson Tatum", 36), scored("Sam Hauser", 13)))
     text = "\n".join(report.describe([], load_picks(clean_engine), unchecked={"underdog", "sleeper"}))
     assert "App picks: 3 lost, 1 won" in text
-    assert [line.split()[:7] for line in text.splitlines() if "only one game" in line] == [
+    once, early_late = text.split("Early against late")
+    assert [line.split()[:7] for line in once.splitlines() if "only one game" in line] == [
         ["prizepicks", "1", "1", "50.0%", "0.0%", "-", "only"],
         ["underdog", "2", "1", "53.0%", "50.0%", "53.4%", "only"],
         ["+3%", "or", "more", "1", "1", "56.0%", "100.0%"],
     ]
+    # All of them were rated in the same stretch before the game, every app together.
+    assert [line.split("  only")[0].split() for line in early_late.splitlines() if "only one game" in line][
+        0
+    ][-5:] == ["3", "1", "52.0%", "33.3%", "53.4%"]
     assert text.endswith('so "needed" may be wrong: underdog')
 
 
@@ -450,3 +456,42 @@ def test_an_incomplete_box_score_is_reported(body):
     game = GameResult("1", "Boston Celtics", "Washington Wizards", TIP, GameState.FINAL, ("2", "27"))
     with pytest.raises(ProviderError, match="ESPN's format changed"):
         espn(body)[0].players(game)
+
+
+def test_the_report_compares_picks_rated_early_with_picks_rated_late():
+    def pick(id_, minutes, result, *, line="a", book="pinnacle"):
+        return report.Pick(id_, (line,), "basketball_nba", "underdog", 1, 0.56, 0.53, result, book, minutes)
+
+    picks = [
+        pick(1, 600, "lost"),  # Rated 10 hours before the game.
+        pick(2, 400, "won"),  # The same line again in the same stretch: the last one counts.
+        pick(3, 45, "lost"),  # And again in the last hour.
+        pick(4, 75, "won", line="b"),
+        pick(5, 30, "won", book="fanduel"),
+        pick(6, None, "won", line="c"),  # Not known when: in no stretch.
+    ]
+    text = "\n".join(report.describe([], picks)).split("Early against late")[1]
+    names = [re.split(r"\s{2,}", line.strip())[0] for line in text.splitlines()[2:]]
+    assert names == [
+        "By Pinnacle's fair price:",
+        "under 1 hour",
+        "+3% or more",
+        "1 hour to 90 min",
+        "+3% or more",
+        "over 3 hours",
+        "+3% or more",
+        "By FanDuel's fair price:",
+        "under 1 hour",
+        "+3% or more",
+    ]
+    assert "under 1 hour      1      1     56.0%     0.0%" in text
+    assert "over 3 hours      1      1     56.0%   100.0%" in text
+    assert [
+        report.Pick(1, (), "x", "a", 1, 0.5, None, "won", "pinnacle", m).taken for m in (59, 60, 89, 90, 180)
+    ] == [
+        "under 1 hour",
+        "1 hour to 90 min",
+        "1 hour to 90 min",
+        "1.5 to 3 hours",
+        "over 3 hours",
+    ]

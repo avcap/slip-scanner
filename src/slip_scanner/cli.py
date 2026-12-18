@@ -82,6 +82,8 @@ STATE_FOLDER = Path.home() / ".slip-scanner"
 # put up a new copy.
 READ_EVERY_SECONDS = 120
 READS_WHILE_WAITING = 10
+# 60, except in tests.
+WATCH_SECONDS_PER_MINUTE = 60
 
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_enable=False)
 
@@ -497,6 +499,13 @@ def slip_command(
     wait: Annotated[
         bool, typer.Option("--wait", help="If a price is too old, wait for the next one, up to 20 minutes.")
     ] = False,
+    keep_watching: Annotated[
+        bool,
+        typer.Option(
+            "--keep-watching",
+            help="List the legs again every few minutes, and stop as soon as enough pass. Places nothing.",
+        ),
+    ] = False,
 ) -> None:
     """List the legs that pass the betting rules, or check a slip of them. Free: reads no paid source.
 
@@ -506,7 +515,12 @@ def slip_command(
     """
     settings = load_settings()
     config, payouts = CollectorConfig.load(config_path), _payouts(payouts_path)
-    rules = Rules.of(Strategy.load(strategy_path), minimum_edge=config.comparison.minimum_value)
+    strategy = Strategy.load(strategy_path)
+    rules = Rules.of(strategy, minimum_edge=config.comparison.minimum_value)
+    if keep_watching and legs is not None:
+        raise typer.BadParameter("--keep-watching lists legs; it does not go with --legs")
+    if keep_watching and config.sport not in strategy.watch_minutes:
+        raise typer.BadParameter(f"watch_minutes in {strategy_path} has no {config.sport}")
     if app_name not in config.apps or app_name not in payouts:
         raise typer.BadParameter(f"{app_name} is not under apps in {config_path} and in {payouts_path}")
     if funds not in (None, "cash", "bonus"):
@@ -547,7 +561,26 @@ def slip_command(
 
         chances, failed = read()
         if legs is None:
-            _list_legs(chances, rules, payouts, app_name, money["balance"], config, state)
+            every, enough = strategy.watch_every_minutes, strategy.watch_stops_at_legs
+            scans = strategy.watch_minutes[config.sport] // every + 1 if keep_watching else 1
+            for scan in range(1, scans + 1):
+                worth = _worth_legs(chances, rules, payouts)
+                passing = sum(leg.passed for leg in worth)
+                if scan == scans or (keep_watching and passing >= enough):
+                    break
+                now = utc_now().astimezone(config.timezone)
+                typer.echo(
+                    f"{now:%-I:%M %p}  scan {scan} of {scans}: {passing} legs pass now. "
+                    f"Next scan in {every} minutes."
+                )
+                time.sleep(every * WATCH_SECONDS_PER_MINUTE)
+                chances, failed = read()
+            _show_legs(worth, chances, rules, payouts, app_name, money["balance"], config, state)
+            if keep_watching and passing >= enough:
+                typer.echo(f"\nSTOPPED WATCHING at scan {scan} of {scans}: {passing} legs pass now.")
+            elif keep_watching:
+                minutes = strategy.watch_minutes[config.sport]
+                typer.echo(f"\nSTOPPED WATCHING after {minutes} minutes: fewer than {enough} legs passed.")
             if failed:
                 raise typer.Exit(1)
             return
@@ -622,21 +655,9 @@ def _money(name: str, value: float | None) -> Decimal | None:
     return amount
 
 
-def _list_legs(
-    chances: Mapping[str, Sequence[AppChance]],
-    rules: Rules,
-    payouts: Payouts,
-    app_name: str,
-    balance: Decimal | None,
-    config: CollectorConfig,
-    state: Path,
-) -> None:
+def _worth_legs(chances: Mapping[str, Sequence[AppChance]], rules: Rules, payouts: Payouts) -> list[Leg]:
+    """The legs some fair book finds worth it, best first."""
     now = utc_now()
-    if not any(chances.values()):
-        typer.echo(
-            f"\n{rules.fair_names} has no prices for the {comparison_text.seller(app_name)} lines "
-            "in the next 24 hours."
-        )
     # Each side of each line, as every fair book that prices the line rates it.
     sides: dict[tuple[object, ...], dict[str, AppPick]] = {}
     for book, items in chances.items():
@@ -645,7 +666,25 @@ def _list_legs(
                 pick = pick_for(item, side, payouts.get(item.line.source))
                 sides.setdefault((item.key, item.line.line, side), {})[book] = pick
     checked = [check_leg(picks, now, rules) for picks in sides.values()]
-    worth = sorted((leg for leg in checked if leg.worth_it), key=lambda leg: leg.pick.edge or 0, reverse=True)
+    return sorted((leg for leg in checked if leg.worth_it), key=lambda leg: leg.pick.edge or 0, reverse=True)
+
+
+def _show_legs(
+    worth: Sequence[Leg],
+    chances: Mapping[str, Sequence[AppChance]],
+    rules: Rules,
+    payouts: Payouts,
+    app_name: str,
+    balance: Decimal | None,
+    config: CollectorConfig,
+    state: Path,
+) -> None:
+    """Print the numbered legs with the best slips, and keep the numbers for `slip --legs`."""
+    if not any(chances.values()):
+        typer.echo(
+            f"\n{rules.fair_names} has no prices for the {comparison_text.seller(app_name)} lines "
+            "in the next 24 hours."
+        )
     suggestions = best_slips(worth, payouts[app_name])
     typer.echo("")
     for line in slip_text.leg_list(
@@ -654,7 +693,7 @@ def _list_legs(
         typer.echo(line)
     state.parent.mkdir(parents=True, exist_ok=True)
     state.write_text(
-        json.dumps({"listed_at": now.isoformat(), "legs": [_saved(leg) for leg in worth]}, indent=1)
+        json.dumps({"listed_at": utc_now().isoformat(), "legs": [_saved(leg) for leg in worth]}, indent=1)
     )
 
 
