@@ -446,6 +446,6 @@ def test_keep_watching_does_not_count_a_leg_whose_only_good_price_is_too_old(run
 
 def test_keep_watching_does_not_check_a_slip(run):
     result = run("slip", "--keep-watching", "--legs", "1,2", *SLIP)
-    # The message is in a box as wide as the terminal, so it can be wrapped anywhere.
+    # The message is in a box as wide as the terminal, and an option's name can be in colour.
     message = " ".join(result.output.replace("│", " ").split())
-    assert (result.exit_code, "it does not go with --legs" in message) == (2, True)
+    assert (result.exit_code, "only lists legs" in message) == (2, True)

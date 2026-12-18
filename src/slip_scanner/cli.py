@@ -518,7 +518,7 @@ def slip_command(
     strategy = Strategy.load(strategy_path)
     rules = Rules.of(strategy, minimum_edge=config.comparison.minimum_value)
     if keep_watching and legs is not None:
-        raise typer.BadParameter("--keep-watching lists legs; it does not go with --legs")
+        raise typer.BadParameter("--keep-watching only lists legs: leave --legs out")
     if keep_watching and config.sport not in strategy.watch_minutes:
         raise typer.BadParameter(f"watch_minutes in {strategy_path} has no {config.sport}")
     if app_name not in config.apps or app_name not in payouts:
