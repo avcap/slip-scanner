@@ -2,7 +2,9 @@ name: Collect odds
 
 # Each tick asks the collector what is due; config/collector.yaml decides. Ticks must cover its hours, in the
 # same timezone. The night tick also grades the practice log, once the late games are over. Nothing runs until
-# the repository variable COLLECTOR_ENABLED is set to true.
+# the repository variable COLLECTOR_ENABLED is set to true. GitHub often skips scheduled ticks, so cron-job.org
+# can also start this workflow through the API: {"ref": "main"} for a tick, and
+# {"ref": "main", "inputs": {"grade_only": "true"}} for the night grading.
 on:
   schedule:
     - cron: "7,22,37,52 10-22 * * *"
@@ -13,6 +15,10 @@ on:
     inputs:
       everything:
         description: Also read and compare every free source now, even if nothing is due. Free.
+        type: boolean
+        default: false
+      grade_only:
+        description: Only grade the practice log from ESPN's box scores, without reading any prices. Free.
         type: boolean
         default: false
 
@@ -38,8 +44,9 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
       - run: pip install .
-      - run: slip-scanner collect
-      - if: inputs.everything
+      - if: ${{ !inputs.grade_only }}
+        run: slip-scanner collect
+      - if: ${{ inputs.everything && !inputs.grade_only }}
         run: slip-scanner compare
-      - if: ${{ !cancelled() && github.event.schedule == '30 3 * * *' }}
+      - if: ${{ !cancelled() && (github.event.schedule == '30 3 * * *' || inputs.grade_only) }}
         run: slip-scanner grade
