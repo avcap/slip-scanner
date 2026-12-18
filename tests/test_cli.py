@@ -16,7 +16,7 @@ from slip_scanner.db.models import CollectorRun, PracticeBet, PracticePick
 from slip_scanner.practice.espn import GameResult, GameState, PlayerResult
 from slip_scanner.watch import Watcher
 
-CONFIG_FILE = Path(__file__).parents[1] / "config" / "collector.yaml"
+CONFIG_FILE = Path(__file__).parent / "collector_with_paid_source.yaml"
 TEAMS = ("Boston Celtics", "Washington Wizards")
 TIP = datetime(2026, 12, 17, 0, 10, tzinfo=UTC)
 BEFORE, AFTER = TIP - timedelta(minutes=30), TIP + timedelta(hours=8)

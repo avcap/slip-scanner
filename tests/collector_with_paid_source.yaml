@@ -1,0 +1,50 @@
+# The NBA settings with a source that charges credits, for the tests of spending. config/collector.yaml has none.
+sport: basketball_nba
+timezone: America/New_York
+
+# Where odds come from. Every book and market listed is stored.
+sources:
+  the_odds_api:
+    # The plan's monthly allowance. The collector stops before a call that would reach it.
+    # One game costs 1 credit per market per pull, for up to 10 books.
+    monthly_credits: 500
+    books: [pinnacle, fanduel]
+    markets: [player_points]
+  # Read from each book's public website data. Free.
+  pinnacle:
+    books: [pinnacle]
+    markets: [player_points, player_rebounds, player_assists, player_points_rebounds_assists]
+  fanduel:
+    books: [fanduel]
+    markets: [player_points, player_rebounds, player_assists, player_points_rebounds_assists]
+
+# Pick'em apps whose board is stored each time a pull below has games due. Free.
+apps: [underdog, sleeper, prizepicks]
+
+# Each source pulls each game once per entry. A game whose props are not posted yet costs nothing and is
+# retried while its pull is still due.
+pulls:
+  morning:
+    from: "10:00"
+    until: "12:00"
+  closing:
+    minutes_before_tip: 45
+
+# After each pull, every price is compared with the fair book's, which is taken as the true price.
+comparison:
+  fair_book: pinnacle
+  # Flag a bet worth at least this much more than it costs. 0.03 is 3%, a starting guess until the practice
+  # log has enough graded bets to choose better.
+  minimum_value: 0.03
+
+# `picks.sh --watch` reads these apps every 30 seconds, which is how long Sleeper's answer is cached, and every
+# book and app every 2 minutes.
+watch:
+  apps: [underdog, sleeper]
+  every_seconds: 30
+  everything_every_seconds: 120
+
+# The live database keeps a game's prices for this many days after it starts. The nightly archive then moves them
+# to the Mac.
+storage:
+  keep_days: 14

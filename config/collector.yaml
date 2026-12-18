@@ -3,13 +3,9 @@ sport: basketball_nba
 timezone: America/New_York
 
 # Where odds come from. Every book and market listed is stored.
+# The Odds API, which charges credits, is not read for the NBA: both books below are free, and it sold only
+# their points. Founder, 2026-12-18.
 sources:
-  the_odds_api:
-    # The plan's monthly allowance. The collector stops before a call that would reach it.
-    # One game costs 1 credit per market per pull, for up to 10 books.
-    monthly_credits: 500
-    books: [pinnacle, fanduel]
-    markets: [player_points]
   # Read from each book's public website data. Free.
   pinnacle:
     books: [pinnacle]

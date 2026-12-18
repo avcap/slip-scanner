@@ -82,7 +82,8 @@ error if any game failed, and the next run retries it. Sources are pulled and st
 not stop the others. Books post a game's props at different times, so when one free source gets a game, the free
 sources that already had it read it again in the same run.
 
-**Sources.** `the_odds_api` uses your key and credits. `fanduel` and `pinnacle` read points, rebounds, assists and
+**Sources.** `the_odds_api` uses your key and credits, and since 2026-12-18 only `config/nfl.yaml` has it, for
+DraftKings: the NBA is read for free. `fanduel` and `pinnacle` read points, rebounds, assists and
 points + rebounds + assists from the public addresses those websites use, with no login. FanDuel requires a state, and
 the collector sends one US state. Pinnacle's answers are cached for about 15 minutes, so each price is stored with the
 time Pinnacle last refreshed it. If a site refuses a request, the run reports it and does not try to get around it.
@@ -102,7 +103,7 @@ is new, its price changed, or it was taken down. So the price at any moment is t
 of a game is logged in `game_read`, and of an app's board in `board_import`, so it is always known when a price was last
 confirmed. The comparison works with everything that was just read, changed or not.
 
-**Credits.** With The Odds API, one game costs 1 credit per market per pull, for up to 10 books. With one market and two pulls, the
+**Credits.** The NBA config has no source that charges now, so this applies only if one is added back. With The Odds API, one game costs 1 credit per market per pull, for up to 10 books. With one market and two pulls, the
 2026-27 NBA schedule needs at most 472 credits in a month (January, 236 games), so a second market does not fit the
 free 500. Before each paid call the collector reads the month's usage from the API and stops short of
 `monthly_credits`.

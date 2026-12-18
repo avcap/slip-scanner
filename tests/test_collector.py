@@ -31,7 +31,7 @@ from slip_scanner.db.models import (
 )
 
 ET = ZoneInfo("America/New_York")
-CONFIG_FILE = Path(__file__).parents[1] / "config" / "collector.yaml"
+CONFIG_FILE = Path(__file__).parent / "collector_with_paid_source.yaml"
 CONFIG = CollectorConfig.load(CONFIG_FILE)
 PAID = CONFIG.sources["the_odds_api"]
 
@@ -685,3 +685,9 @@ def test_the_odds_api_needs_a_key(monkeypatch):
     result = CliRunner().invoke(cli.app, ["collect", "--config", str(CONFIG_FILE)])
     assert result.exit_code != 0
     assert "ODDS_API_KEY is not set" in result.output
+
+
+def test_the_nba_record_keeping_reads_no_source_that_charges():
+    real = CollectorConfig.load(Path(__file__).parents[1] / "config" / "collector.yaml")
+    assert [name for name, source in real.sources.items() if source.monthly_credits is not None] == []
+    assert set(real.sources) == {"pinnacle", "fanduel"}
