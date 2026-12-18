@@ -18,7 +18,7 @@ from slip_scanner.collector.collect import (
 from slip_scanner.collector.config import CollectorConfig
 from slip_scanner.collector.provider import ProviderError
 from slip_scanner.comparison import store
-from slip_scanner.comparison.compare import BetKey, Comparison, RatedBet, compare, plain
+from slip_scanner.comparison.compare import AppChance, BetKey, Comparison, RatedBet, compare, plain
 from slip_scanner.comparison.picks import app_picks
 from slip_scanner.comparison.prices import app_prices, book_prices
 from slip_scanner.matching import game_key
@@ -48,6 +48,13 @@ class ComparisonReport:
     errors: list[str] = field(default_factory=list)
 
 
+@dataclass
+class AppLineRatings:
+    by_book: dict[str, list[AppChance]] = field(default_factory=dict)
+    # How many of them were new to the practice log.
+    logged: int = 0
+
+
 def compare_run(
     engine: Engine,
     sources: Sequence[OddsSource],
@@ -58,6 +65,7 @@ def compare_run(
     *,
     spend_credits: bool = False,
     until: datetime | None = None,
+    also_rate_by: Sequence[str] = (),
     clock: Clock = utc_now,
 ) -> ComparisonReport:
     """Compare the prices that were just read, whether or not they had changed.
@@ -66,6 +74,8 @@ def compare_run(
 
     The second look is free, unless `spend_credits` allows a source that charges, for the books that no free
     source has.
+
+    `also_rate_by` names more books whose fair prices rate the app lines for the practice log, each by itself.
     """
     minimum = config.comparison.minimum_value
     first = _compare(config, results, boards, until)
@@ -73,6 +83,10 @@ def compare_run(
     with engine.begin() as connection:
         report.logged = store.log_ratings(connection, report.comparison.rated, minimum_value=minimum)
         report.logged_picks = store.log_picks(connection, app_picks(first.app_chances, payouts))
+    others = [book for book in also_rate_by if book != config.comparison.fair_book]
+    if others:
+        rated = rate_app_lines(engine, config, payouts, results, boards, others, until=until)
+        report.logged_picks += rated.logged
     candidates = [bet for bet in report.comparison.rated if bet.value >= minimum]
     if not candidates:
         return report
@@ -105,6 +119,34 @@ def compare_run(
         report.logged += store.log_ratings(connection, second.rated, minimum_value=minimum)
         store.mark_flagged(connection, report.flagged, minimum_value=minimum)
     return report
+
+
+def rate_app_lines(
+    engine: Engine,
+    config: CollectorConfig,
+    payouts: Payouts,
+    results: Sequence[SourceResult],
+    boards: Sequence[BoardResult],
+    fair_books: Sequence[str],
+    *,
+    until: datetime | None = None,
+) -> "AppLineRatings":
+    """The app lines that were just read, by each of these books' fair prices by itself.
+
+    Each book's better side of each line goes to the practice log as an app pick, which keeps the book.
+    """
+    prices = book_prices(results)
+    lines = app_prices(boards, until)
+    rated = AppLineRatings()
+    for book in fair_books:
+        own = [price for price in prices if price.seller == book]
+        rated.by_book[book] = compare(
+            own, lines, sport=config.sport, fair_book=book, timezone=config.timezone
+        ).app_chances
+    with engine.begin() as connection:
+        for chances in rated.by_book.values():
+            rated.logged += store.log_picks(connection, app_picks(chances, payouts))
+    return rated
 
 
 def _compare(

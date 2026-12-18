@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import Connection, and_, select
 
+from slip_scanner.comparison.text import SELLERS
 from slip_scanner.db.models import (
     BoardLine,
     Game,
@@ -16,6 +17,7 @@ from slip_scanner.db.models import (
     PracticePick,
     PropSnapshot,
     Source,
+    Sportsbook,
     StatAlias,
 )
 from slip_scanner.matching import SPORT_OF_MARKET, GameKey, game_key, player_key
@@ -62,6 +64,8 @@ class Pick:
     chance: float
     needs: float | None
     result: str
+    # The book whose fair price rated it.
+    book: str = "pinnacle"
 
     @property
     def edge(self) -> float | None:
@@ -141,6 +145,7 @@ def load_picks(connections: Sequence[Connection], timezone: ZoneInfo) -> list[Pi
             PracticePick.result,
             BoardLine.line,
             Source.key.label("app"),
+            Sportsbook.key.label("book"),
             Game.home_team,
             Game.away_team,
             Game.starts_at,
@@ -149,6 +154,7 @@ def load_picks(connections: Sequence[Connection], timezone: ZoneInfo) -> list[Pi
         )
         .join(BoardLine, BoardLine.id == PracticePick.board_line_id)
         .join(PropSnapshot, fair_price())
+        .join(Sportsbook, Sportsbook.id == PropSnapshot.sportsbook_id)
         .join(Game, Game.id == BoardLine.game_id)
         .join(Source, Source.id == Game.source_id)
         .join(PlayerAlias, PlayerAlias.id == BoardLine.player_alias_id)
@@ -167,6 +173,7 @@ def load_picks(connections: Sequence[Connection], timezone: ZoneInfo) -> list[Pi
                 chance=min(row.fair_multiplicative, row.fair_power),
                 needs=row.needs,
                 result=row.result,
+                book=row.book,
             )
     return sorted(picks.values(), key=lambda pick: pick.id)
 
@@ -222,20 +229,23 @@ def _describe_picks(picks: Collection[Pick], minimum: float, unchecked: Set[str]
         return
     counts = Counter(pick.result for pick in picks)
     yield "\nApp picks: " + ", ".join(f"{count} {result}" for result, count in sorted(counts.items()))
-    # The side can change while a line is up, so the last one is the pick.
-    last = {pick.line: pick for pick in picks if pick.result in ("won", "lost")}
-    by_app: dict[str, list[Pick]] = defaultdict(list)
+    # The side can change while a line is up, so the last one each book rated is the pick.
+    last = {(pick.book, pick.line): pick for pick in picks if pick.result in ("won", "lost")}
+    by_book: dict[str, dict[str, list[Pick]]] = defaultdict(lambda: defaultdict(list))
     for pick in last.values():
-        by_app[pick.app].append(pick)
-    if not by_app:
+        by_book[pick.book][pick.app].append(pick)
+    if not by_book:
         return
     yield "\nEvery app pick once, as it was last listed. How often they should win, did win, and have to win:"
     yield f"  {'app':>16} {'picks':>6} {'games':>6} {'expected':>9} {'won':>8} {'needed':>7}  could be luck"
-    for app, chosen in sorted(by_app.items()):
-        yield _pick_row(app, chosen)
-        if good := [pick for pick in chosen if pick.edge is not None and pick.edge >= minimum]:
-            yield _pick_row(f"{minimum:+.0%} or more", good)
-    if unsure := sorted(unchecked & by_app.keys()):
+    # Each fair book by itself, to show which one's chances come true.
+    for book, by_app in sorted(by_book.items(), reverse=True):
+        yield f"  By {SELLERS.get(book, book)}'s fair price:"
+        for app, chosen in sorted(by_app.items()):
+            yield _pick_row(app, chosen)
+            if good := [pick for pick in chosen if pick.edge is not None and pick.edge >= minimum]:
+                yield _pick_row(f"{minimum:+.0%} or more", good)
+    if unsure := sorted(unchecked & {app for by_app in by_book.values() for app in by_app}):
         yield f'  Payouts not checked by you, so "needed" may be wrong: {", ".join(unsure)}'
 
 

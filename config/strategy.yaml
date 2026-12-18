@@ -3,11 +3,18 @@
 #
 # Also in force, from config/collector.yaml and config/nfl.yaml:
 #   minimum_value: 0.03, so every leg, and the whole slip, must be worth at least 3% more than it costs.
-#   fair_book: pinnacle, so every leg needs Pinnacle's price on the same line. No estimates.
 
-# Pinnacle's price may be at most this old when a slip is checked. Approved for alerts on 2026-12-17.
+# The books whose fair price can pass a leg. A leg needs a price from one of them on the same line: no
+# estimates. It passes when it is worth the minimum by any of them whose price is fresh, and it says which.
+# Each night's grading keeps the books apart, to show which one to rely on. Founder, 2026-12-18.
+fair_books: [pinnacle, fanduel]
+
+# A fair book's price counts only when it is at most this old. Approved for alerts on 2026-12-17.
 max_price_age_minutes: 5
 
 # Stakes: a quarter of the Kelly stake, and never more than 2% of the app balance. From the plan.
 kelly_fraction: 0.25
 max_stake_share: 0.02
+
+# And never more than this many dollars on one slip, whatever the balance. Founder, 2026-12-18.
+max_stake: 5

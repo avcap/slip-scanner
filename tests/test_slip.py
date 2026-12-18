@@ -22,7 +22,7 @@ CONFIG_FILE = Path(__file__).parents[1] / "config" / "collector.yaml"
 TEAMS = ("Boston Celtics", "Washington Wizards")
 TIP = datetime(2026, 12, 17, 0, 10, tzinfo=UTC)
 BEFORE, AFTER = TIP - timedelta(minutes=30), TIP + timedelta(hours=8)
-RULES = Rules(0.03, timedelta(minutes=5), 0.25, 0.02, "pinnacle")
+RULES = Rules(0.03, timedelta(minutes=5), 0.25, 0.02, Decimal("5"), ("pinnacle", "fanduel"))
 
 # Each over is worth about +7% at Underdog's 1x, against the 2-pick's 53.45%. Brown's line is a coin flip.
 GOOD = [
@@ -88,13 +88,19 @@ def run(clean_engine, monkeypatch, tmp_path):
     monkeypatch.setattr(cli, "STATE_FOLDER", tmp_path)
     monkeypatch.setattr(cli, "READ_EVERY_SECONDS", 0)
 
-    def run(command, *options, now=BEFORE, quotes=(*GOOD, *FLIP), lines=LINES, box=(), updated_at=None):
-        pinnacle = Site("pinnacle", quotes=quotes, updated_at=updated_at)
-        monkeypatch.setitem(cli.PROVIDERS, "pinnacle", lambda settings, sport: pinnacle)
-        for key in ("fanduel", "the_odds_api"):
-            monkeypatch.setitem(
-                cli.PROVIDERS, key, lambda settings, sport: pytest.fail("read a book it should not")
-            )
+    def run(
+        command, *options, now=BEFORE, quotes=(*GOOD, *FLIP), fanduel=(), lines=LINES, box=(), updated_at=None
+    ):
+        """`updated_at` is the time of Pinnacle's prices. FanDuel's are as old as the read."""
+        books = {
+            "pinnacle": Site("pinnacle", quotes=quotes, updated_at=updated_at),
+            "fanduel": Site("fanduel", quotes=fanduel),
+        }
+        for key, book in books.items():
+            monkeypatch.setitem(cli.PROVIDERS, key, lambda settings, sport, book=book: book)
+        monkeypatch.setitem(
+            cli.PROVIDERS, "the_odds_api", lambda settings, sport: pytest.fail("read a source that charges")
+        )
         monkeypatch.setattr(
             cli, "APPS", {key: lambda sport, key=key: Site(key, lines=lines) for key in cli.APPS}
         )
@@ -115,8 +121,8 @@ def test_from_the_list_to_the_graded_record(run, clean_engine):
     listed = run("slip")
     assert listed.exit_code == 0, listed.output
     assert "LEGS THAT PASS THE RULES on Underdog: 2." in listed.output
-    assert "  1. Baylor Scheierman OVER 9.5 points: +7." in listed.output
-    assert "  2. Jaylen Brown OVER 6.5 rebounds: +7." in listed.output
+    assert "  1. Baylor Scheierman OVER 9.5 points: passed by Pinnacle. Pinnacle +7." in listed.output
+    assert "  2. Jaylen Brown OVER 6.5 rebounds: passed by Pinnacle. Pinnacle +7." in listed.output
     assert "Jaylen Brown OVER 24.5" not in listed.output and "UNDER 24.5" not in listed.output
     assert "2-pick Standard: legs 1 + 2, about 3.50x" in listed.output
     assert "slip-scanner slip --legs 1,2 --payout <payout shown>" in listed.output
@@ -141,7 +147,9 @@ def test_from_the_list_to_the_graded_record(run, clean_engine):
     assert record.exit_code == 0, record.output
     assert "PLACED SLIPS: 1, 1 settled: 1 won, 0 lost, $1.50 staked, $+3.75" in record.output
     assert "$1.50, cash at 3.5x, passed the rules. WON $+3.75" in record.output
-    assert "      HIT  Baylor Scheierman OVER 9.5 points (12)" in record.output
+    assert "      HIT  Baylor Scheierman OVER 9.5 points (12), passed by Pinnacle" in record.output
+    assert "  legs Pinnacle passed: 2, 2 hit, 0 missed, 100% hit" in record.output
+    assert "FanDuel" not in record.output
 
     with Session(clean_engine) as session:
         slip = session.scalars(select(Slip)).one()
@@ -175,14 +183,18 @@ def test_a_missed_leg_loses_and_a_void_waits_for_a_look(run, brown, outcome):
     [
         (("--payout", "2.5"), {}, "the slip is worth -"),
         (("--payout", "3.5", "--stake", "5"), {}, "a $5.00 stake is over the $2.01 limit"),
-        (("--payout", "3.5"), {"updated_at": BEFORE - timedelta(minutes=9)}, "the price is 9 min old"),
+        (
+            ("--payout", "3.5"),
+            {"updated_at": BEFORE - timedelta(minutes=9)},
+            "Pinnacle: worth +7.5%, but its price is 9 min old, over the 5 min limit",
+        ),
     ],
 )
 def test_a_slip_that_breaks_a_rule_is_refused(run, options, site, problem):
     result = check(run, "--balance", "130", *options, **site)
     assert result.exit_code == 1
     assert "REFUSED. Do not place this slip:" in result.output
-    assert problem in result.output
+    assert problem in result.output, result.output
 
 
 def test_a_leg_that_moved_is_refused(run):
@@ -214,7 +226,7 @@ def test_no_bet_when_fewer_than_two_legs_pass(run):
 def test_no_bet_when_pinnacle_has_no_prices_yet(run):
     result = run("slip", quotes=())
     assert result.exit_code == 0, result.output
-    assert "Pinnacle has no prices for the Underdog lines in the next 24 hours." in result.output
+    assert "Pinnacle or FanDuel has no prices for the Underdog lines in the next 24 hours." in result.output
     assert "NO BET" in result.output
 
 
@@ -246,10 +258,8 @@ UNDERDOG = AppPayouts(
 )
 
 
-def leg(player, over, under, *, multipliers=(1, 1), stat="player_points", now=BEFORE):
-    fair = BookPrice(
-        1, now, now, now, "pinnacle", "pinnacle", "Pinnacle", GAME, player, stat, Decimal("9.5"), over, under
-    )
+def leg(player, over, under, *, multipliers=(1, 1), stat="player_points", now=BEFORE, book="pinnacle"):
+    fair = BookPrice(1, now, now, now, book, book, book, GAME, player, stat, Decimal("9.5"), over, under)
     app = AppPrice(
         1,
         "underdog",
@@ -259,20 +269,20 @@ def leg(player, over, under, *, multipliers=(1, 1), stat="player_points", now=BE
         Decimal("9.5"),
         *(Decimal(m) if m else None for m in multipliers),
     )
-    [item] = compare([fair], [app], sport="basketball_nba", fair_book="pinnacle", timezone=UTC).app_chances
+    [item] = compare([fair], [app], sport="basketball_nba", fair_book=book, timezone=UTC).app_chances
     return item
 
 
 def test_a_side_the_app_does_not_offer_is_not_a_leg():
     item = leg("Jaylen Brown", -150, 125, multipliers=(None, "1.1"))
-    assert check_leg(pick_for(item, "over", UNDERDOG), BEFORE, RULES).faults == (
-        "the app does not offer this side",
-    )
+    checked = check_leg({"pinnacle": pick_for(item, "over", UNDERDOG)}, BEFORE, RULES)
+    assert not checked.worth_it
+    assert checked.problems == ("no fair book passes it. Pinnacle: the app does not offer this side",)
 
 
 def test_the_best_slips_never_have_the_same_player_twice():
     legs = [
-        check_leg(pick_for(leg(name, -150, 125), "over", UNDERDOG), BEFORE, RULES)
+        check_leg({"pinnacle": pick_for(leg(name, -150, 125), "over", UNDERDOG)}, BEFORE, RULES)
         for name in ("Jaylen Brown", "Jaylen Brown", "Baylor Scheierman")
     ]
     assert [[item.pick.item.line.player for item in slip.legs] for slip in best_slips(legs, UNDERDOG)] == [
@@ -282,15 +292,16 @@ def test_the_best_slips_never_have_the_same_player_twice():
 
 
 @pytest.mark.parametrize(
-    ("chance", "payout", "limit"),
+    ("chance", "payout", "balance", "limit"),
     [
-        (0.5, 3.5, Decimal("2.60")),  # Kelly is 30%, a quarter is 7.5%: the 2% cap.
-        (0.3, 3.5, Decimal("0.65")),  # Kelly is 2%, a quarter is 0.5%.
-        (0.25, 3.5, Decimal("0")),  # No edge.
+        (0.5, 3.5, "130", Decimal("2.60")),  # Kelly is 30%, a quarter is 7.5%: the 2% cap.
+        (0.3, 3.5, "130", Decimal("0.65")),  # Kelly is 2%, a quarter is 0.5%.
+        (0.25, 3.5, "130", Decimal("0")),  # No edge.
+        (0.5, 3.5, "1000", Decimal("5.00")),  # 2% is $20: the $5 cap.
     ],
 )
-def test_stake_limit(chance, payout, limit):
-    assert stake_limit(chance, payout, Decimal("130"), RULES) == limit
+def test_stake_limit(chance, payout, balance, limit):
+    assert stake_limit(chance, payout, Decimal(balance), RULES) == limit
 
 
 def test_an_empty_slip_is_refused():
@@ -298,3 +309,88 @@ def test_an_empty_slip_is_refused():
         "a slip needs at least 2 legs",
         "the slip is worth -100.0% at 3.5x, below the 3% minimum",
     )
+
+
+# The fair books. The same two overs at FanDuel: -150/125 is worth about +7%, -140/115 about +4%.
+FANDUEL_GOOD = [(market, player, line, -140, 115) for market, player, line, _, _ in GOOD]
+STALE = {"updated_at": BEFORE - timedelta(minutes=9)}
+SLIP = ("--payout", "3.5", "--balance", "130")
+
+
+def test_a_fresh_fanduel_price_passes_a_leg_when_pinnacles_is_too_old(run, clean_engine):
+    listed = run("slip", fanduel=FANDUEL_GOOD, **STALE)
+    assert (
+        "  1. Baylor Scheierman OVER 9.5 points: passed by FanDuel. "
+        "Pinnacle +7.5% (chance 57.4%, 9 min old, too old to count); FanDuel +4.1% (chance 55.6%, 0 min old)"
+    ) in listed.output
+    placed = run("slip", "--legs", "1,2", *SLIP, "--stake", "1", "--placed", fanduel=FANDUEL_GOOD, **STALE)
+    assert placed.exit_code == 0, placed.output
+    # The slip's chance is FanDuel's, the book that passed the legs: 55.6% twice.
+    assert "OK TO PLACE: worth +8.3% at 3.5x, chance 31.0%." in placed.output
+    assert "  Leg 1: Baylor Scheierman OVER 9.5 points: passed by FanDuel. Pinnacle +7.5%" in placed.output
+    box = [
+        ("Baylor Scheierman", {"player_points": 12}),
+        ("Jaylen Brown", {"player_points": 30, "player_rebounds": 3}),
+    ]
+    assert run("grade", now=AFTER, box=box).exit_code == 0
+    record = run("my-slips").output
+    assert "      HIT  Baylor Scheierman OVER 9.5 points (12), passed by FanDuel" in record
+    assert "     MISS  Jaylen Brown OVER 6.5 rebounds (3), passed by FanDuel" in record
+    assert "  legs FanDuel passed: 2, 1 hit, 1 missed, 50% hit" in record
+    assert "legs Pinnacle passed" not in record
+    # Both books' ratings of both legs are in the practice log, graded, each under its own book.
+    results = run("practice").output
+    assert "By Pinnacle's fair price:" in results and "By FanDuel's fair price:" in results
+
+
+def test_a_leg_both_books_pass_says_both_and_counts_at_the_lower_chance(run):
+    listed = run("slip", fanduel=FANDUEL_GOOD)
+    assert "  1. Baylor Scheierman OVER 9.5 points: passed by Pinnacle and FanDuel. " in listed.output
+    result = run("slip", "--legs", "1,2", *SLIP, fanduel=FANDUEL_GOOD)
+    assert "OK TO PLACE: worth +8.3% at 3.5x, chance 31.0%." in result.output
+
+
+def test_one_book_is_enough_when_the_other_says_no(run):
+    against = [(market, player, line, -110, -110) for market, player, line, _, _ in GOOD]
+    result = check(run, *SLIP, fanduel=against)
+    assert result.exit_code == 0, result.output
+    assert "passed by Pinnacle. Pinnacle +7.5% (chance 57.4%, 0 min old); FanDuel -6.5%" in result.output
+    assert "OK TO PLACE: worth +15.5% at 3.5x, chance 33.0%." in result.output
+
+
+def test_a_line_only_fanduel_prices_can_be_a_leg(run):
+    result = check(run, *SLIP, quotes=FLIP, fanduel=FANDUEL_GOOD)
+    assert result.exit_code == 0, result.output
+    assert "Leg 1: Baylor Scheierman OVER 9.5 points: passed by FanDuel. FanDuel +4.1%" in result.output
+    assert "Pinnacle" not in result.output.split("Leg 1:")[1].split("\n")[0]
+
+
+def test_a_leg_is_refused_when_the_only_book_that_likes_it_is_too_old(run):
+    against = [(market, player, line, -110, -110) for market, player, line, _, _ in GOOD]
+    result = check(run, *SLIP, fanduel=against, **STALE)
+    assert result.exit_code == 1
+    assert "REFUSED. Do not place this slip:" in result.output
+    assert (
+        "no fair book passes it. Pinnacle: worth +7.5%, but its price is 9 min old, over the 5 min limit; "
+        "FanDuel: worth -6.5%, below the 3% minimum"
+    ) in result.output
+    assert "NOT PASSED NOW, every price that likes it is too old" in result.output
+
+
+def test_a_book_passes_a_leg_only_with_a_fresh_price_worth_the_minimum():
+    old = BEFORE - timedelta(minutes=6)
+    picks = {
+        "pinnacle": pick_for(leg("Jaylen Brown", -150, 125, now=old), "over", UNDERDOG),
+        "fanduel": pick_for(leg("Jaylen Brown", -140, 115, book="fanduel"), "over", UNDERDOG),
+    }
+    both = check_leg(picks, BEFORE, RULES)
+    assert (both.passed_by, both.view.book, both.stale) == (("fanduel",), "fanduel", False)
+    fresh = check_leg(
+        {**picks, "pinnacle": pick_for(leg("Jaylen Brown", -150, 125), "over", UNDERDOG)}, BEFORE, RULES
+    )
+    # Both pass: the slip counts the leg at the lower of the two chances.
+    assert (fresh.passed_by, fresh.view.book) == (("pinnacle", "fanduel"), "fanduel")
+    alone = check_leg({"pinnacle": picks["pinnacle"]}, BEFORE, RULES)
+    assert (alone.passed_by, alone.worth_it, alone.stale) == ((), True, True)
+    with pytest.raises(ValueError, match="needs a fair book's price"):
+        check_leg({}, BEFORE, RULES)

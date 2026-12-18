@@ -98,7 +98,7 @@ def test_from_the_prices_to_the_graded_report(run, clean_engine):
         "SLEEPER, BEST FIRST: 1 picks\n  Edge: every pick shows its own payout,",
         "  -44.2%   55.8%  100.0%  Baylor Scheierman UNDER 9.5 points, pays 1x",
         "EDGE OF 3.0% OR MORE, ONE LOOK: 1\n  Underdog: +4.4%",
-        "Practice log: 2 ratings and 3 app picks added.",
+        "Practice log: 2 ratings and 6 app picks added.",  # Each of the 3 by Pinnacle and by FanDuel.
     ):
         assert expected in compared.output
     with Session(clean_engine) as session:
@@ -111,7 +111,7 @@ def test_from_the_prices_to_the_graded_report(run, clean_engine):
 
     assert "Graded 0 practice bets and 0 app picks in 0 games" in run("grade").output
     graded = run("grade", now=AFTER)
-    assert (graded.exit_code, "Graded 2 practice bets and 3 app picks in 1 games" in graded.output) == (
+    assert (graded.exit_code, "Graded 2 practice bets and 6 app picks in 1 games" in graded.output) == (
         0,
         True,
     )
@@ -121,17 +121,28 @@ def test_from_the_prices_to_the_graded_report(run, clean_engine):
     assert [line.split()[:2] for line in report.output.splitlines() if "flagged" in line] == [
         ["flagged", "1"]
     ]
-    assert "App picks: 3 lost\n" in report.output
-    table = [line.split()[:6] for line in report.output.splitlines() if "only one game" in line]
-    assert [row for row in table if row[0] in ("prizepicks", "sleeper", "underdog")] == [
+    # Pinnacle makes the under the better side, which lost. FanDuel has it even, and the over won.
+    assert "App picks: 3 lost, 3 won\n" in report.output
+    table = [
+        line.split()[:6] for line in report.output.splitlines() if "only one game" in line or "By " in line
+    ]
+    assert [row for row in table if row[0] in ("By", "prizepicks", "sleeper", "underdog")] == [
+        ["By", "Pinnacle's", "fair", "price:"],
         ["prizepicks", "1", "1", "55.8%", "0.0%", "54.2%"],
         ["sleeper", "1", "1", "55.8%", "0.0%", "100.0%"],
         ["underdog", "1", "1", "55.8%", "0.0%", "53.5%"],
+        ["By", "FanDuel's", "fair", "price:"],
+        ["prizepicks", "1", "1", "50.0%", "100.0%", "54.2%"],
+        ["sleeper", "1", "1", "50.0%", "100.0%", "100.0%"],
+        ["underdog", "1", "1", "50.0%", "100.0%", "53.5%"],
     ]
     assert '"needed" may be wrong: prizepicks, sleeper, underdog' in report.output
     with Session(clean_engine) as session:
         picks = session.scalars(select(PracticePick)).all()
-        assert {(pick.side, pick.result, pick.actual_value) for pick in picks} == {("under", "lost", 14)}
+        assert {(pick.side, pick.result, pick.actual_value) for pick in picks} == {
+            ("under", "lost", 14),
+            ("over", "won", 14),
+        }
         flagged = session.scalars(select(PracticeBet).where(PracticeBet.flagged)).one()
         assert (flagged.side, flagged.result, flagged.actual_value) == ("under", "lost", 14)
 
@@ -245,7 +256,7 @@ def test_archive_command(run, archive_engine, monkeypatch):
     assert "Ratings: 1 lost, 1 won" in run("practice").output  # In both databases, and counted once.
     moved = run("archive", "--delete", now=later)
     assert (moved.exit_code, "practice_bet: 2 copied and the same, 2 deleted" in moved.output) == (0, True)
-    assert "practice_pick: 3 copied and the same, 3 deleted" in moved.output
+    assert "practice_pick: 6 copied and the same, 6 deleted" in moved.output
     report = run("practice").output
     assert "Ratings: 1 lost, 1 won" in report and "App picks: 3 lost" in report
 

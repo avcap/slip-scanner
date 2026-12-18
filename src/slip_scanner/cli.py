@@ -2,7 +2,7 @@
 
 import json
 import time
-from collections.abc import Callable, Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import ExitStack, contextmanager
 from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
@@ -35,9 +35,9 @@ from slip_scanner.collector.sleeper import Sleeper
 from slip_scanner.collector.the_odds_api import TheOddsApi
 from slip_scanner.collector.underdog import Underdog
 from slip_scanner.comparison import text as comparison_text
-from slip_scanner.comparison.compare import AppChance
-from slip_scanner.comparison.picks import AppPick, app_picks
-from slip_scanner.comparison.run import compare_run
+from slip_scanner.comparison.compare import SIDES, AppChance
+from slip_scanner.comparison.picks import AppPick
+from slip_scanner.comparison.run import compare_run, rate_app_lines
 from slip_scanner.config import Settings, load_settings
 from slip_scanner.matching import STATS, game_key, player_key
 from slip_scanner.payouts import Payouts, load_payouts
@@ -172,6 +172,7 @@ def _compare(
     show_all: bool = False,
     spend_credits: bool = False,
     until: datetime | None = None,
+    also_rate_by: Sequence[str] = (),
 ) -> bool:
     """Compare and print the prices these pulls read. Returns whether everything could be read."""
     if not any(result.pulls for result in results):
@@ -185,6 +186,7 @@ def _compare(
         boards,
         spend_credits=spend_credits,
         until=until,
+        also_rate_by=also_rate_by,
         clock=utc_now,
     )
     typer.echo("")
@@ -199,13 +201,18 @@ def _compare(
 def collect_command(
     config_path: ConfigPath = DEFAULT_CONFIG,
     payouts_path: PayoutsPath = DEFAULT_PAYOUTS,
+    strategy_path: StrategyPath = DEFAULT_STRATEGY,
     dry_run: Annotated[
         bool, typer.Option("--dry-run", help="Show what is due without spending credits.")
     ] = False,
 ) -> None:
-    """Pull props for every game that is due now, and compare them. Safe to run as often as you like."""
+    """Pull props for every game that is due now, and compare them. Safe to run as often as you like.
+
+    The app lines are also rated by each fair book of the strategy, for the practice log.
+    """
     settings = load_settings()
     config, payouts = CollectorConfig.load(config_path), _payouts(payouts_path)
+    fair_books = Strategy.load(strategy_path).fair_books
     engine = create_engine(settings.database_url)
     with _sources(settings, config, config.sources) as sources:
         result = collect(
@@ -221,7 +228,9 @@ def collect_command(
         _print_boards(result.boards)
         _print_sources(result.sources)
         _print_usage(sources)
-        compared = _compare(engine, sources, config, payouts, result.sources, result.boards)
+        compared = _compare(
+            engine, sources, config, payouts, result.sources, result.boards, also_rate_by=fair_books
+        )
     if result.failed or not compared:
         raise typer.Exit(1)
 
@@ -230,6 +239,7 @@ def collect_command(
 def compare_command(
     config_path: ConfigPath = DEFAULT_CONFIG,
     payouts_path: PayoutsPath = DEFAULT_PAYOUTS,
+    strategy_path: StrategyPath = DEFAULT_STRATEGY,
     show_all: Annotated[bool, typer.Option("--all", help="Show every line of the longer lists.")] = False,
     today: Annotated[bool, typer.Option("--today", help="Only games in the next 24 hours. Faster.")] = False,
     credits: Annotated[
@@ -244,6 +254,7 @@ def compare_command(
     """List the best picks of every game the free sources have, now."""
     settings = load_settings()
     config, payouts = CollectorConfig.load(config_path), _payouts(payouts_path)
+    fair_books = Strategy.load(strategy_path).fair_books
     engine = create_engine(settings.database_url)
     names = [name for name, source in config.sources.items() if credits or source.monthly_credits is None]
     with _sources(settings, config, names) as sources:
@@ -268,6 +279,7 @@ def compare_command(
             show_all=show_all,
             spend_credits=credits,
             until=until,
+            also_rate_by=fair_books,
         )
         _print_usage(sources)
     if any(result.failed for result in results) or any(board.error for board in boards) or not compared:
@@ -468,17 +480,13 @@ def slip_command(
 ) -> None:
     """List the legs that pass the betting rules, or check a slip of them. Free: reads no paid source.
 
-    Without --legs: reads Pinnacle and the app now, and lists the legs that pass, numbered, with the best
-    slips. With --legs: reads them again and checks the slip at the payout the app shows. A slip that breaks a
-    rule is refused.
+    Without --legs: reads the fair books and the app now, and lists the legs that pass, numbered, with the
+    best slips. With --legs: reads them again and checks the slip at the payout the app shows. A slip that
+    breaks a rule is refused.
     """
     settings = load_settings()
     config, payouts = CollectorConfig.load(config_path), _payouts(payouts_path)
-    rules = Rules.of(
-        Strategy.load(strategy_path),
-        minimum_edge=config.comparison.minimum_value,
-        fair_book=config.comparison.fair_book,
-    )
+    rules = Rules.of(Strategy.load(strategy_path), minimum_edge=config.comparison.minimum_value)
     if app_name not in config.apps or app_name not in payouts:
         raise typer.BadParameter(f"{app_name} is not under apps in {config_path} and in {payouts_path}")
     if funds not in (None, "cash", "bonus"):
@@ -488,8 +496,12 @@ def slip_command(
     fair = [
         name
         for name, source in config.sources.items()
-        if source.monthly_credits is None and config.comparison.fair_book in source.books
+        if source.monthly_credits is None and set(rules.fair_books) & set(source.books)
     ]
+    if unread := [
+        book for book in rules.fair_books if not any(book in config.sources[n].books for n in fair)
+    ]:
+        raise typer.BadParameter(f"no free source in {config_path} reads {', '.join(unread)}")
     state = STATE_FOLDER / f"legs-{config.sport}-{app_name}.json"
     if legs is not None:
         if payout is None or money["balance"] is None:
@@ -497,18 +509,21 @@ def slip_command(
         wanted = _saved_legs(state, legs)
     with _sources(settings, config, fair) as sources:
 
-        def read() -> tuple[list[AppChance], bool]:
+        def read() -> tuple[dict[str, list[AppChance]], bool]:
             results = [collect_now(engine, source, window=ONE_DAY, clock=utc_now) for source in sources]
             boards = pull_boards(engine, [APPS[app_name](config.sport)], clock=utc_now)
             _print_boards(boards)
             _print_sources(results)
             failed = any(result.failed for result in results) or any(board.error for board in boards)
             if not any(result.pulls for result in results):
-                return [], failed
-            report = compare_run(
-                engine, sources, config, payouts, results, boards, until=utc_now() + ONE_DAY, clock=utc_now
+                return {}, failed
+            rated = rate_app_lines(
+                engine, config, payouts, results, boards, rules.fair_books, until=utc_now() + ONE_DAY
             )
-            return [item for item in report.comparison.app_chances if item.line.source == app_name], failed
+            return {
+                book: [item for item in chances if item.line.source == app_name]
+                for book, chances in rated.by_book.items()
+            }, failed
 
         chances, failed = read()
         if legs is None:
@@ -522,13 +537,11 @@ def slip_command(
         while True:
             found, missing = _find_legs(wanted, chances, payouts, config)
             now = utc_now()
-            checked = [check_leg(pick, now, rules) for pick in found]
+            checked = [check_leg(picks, now, rules) for picks in found]
             stale_only = all(leg.worth_it for leg in checked) and any(leg.stale for leg in checked)
             if not (wait and stale_only and not missing and reads < READS_WHILE_WAITING):
                 break
-            typer.echo(
-                f"A {comparison_text.seller(rules.fair_book)} price is too old. Reading again in 2 minutes..."
-            )
+            typer.echo("Every price that likes a leg is too old. Reading again in 2 minutes...")
             time.sleep(READ_EVERY_SECONDS)
             reads += 1
             chances, failed = read()
@@ -590,7 +603,7 @@ def _money(name: str, value: float | None) -> Decimal | None:
 
 
 def _list_legs(
-    chances: Sequence[AppChance],
+    chances: Mapping[str, Sequence[AppChance]],
     rules: Rules,
     payouts: Payouts,
     app_name: str,
@@ -599,12 +612,19 @@ def _list_legs(
     state: Path,
 ) -> None:
     now = utc_now()
-    if not chances:
-        fair = comparison_text.seller(rules.fair_book)
+    if not any(chances.values()):
         typer.echo(
-            f"\n{fair} has no prices for the {comparison_text.seller(app_name)} lines in the next 24 hours."
+            f"\n{rules.fair_names} has no prices for the {comparison_text.seller(app_name)} lines "
+            "in the next 24 hours."
         )
-    checked = [check_leg(pick, now, rules) for pick in app_picks(chances, payouts)]
+    # Each side of each line, as every fair book that prices the line rates it.
+    sides: dict[tuple[object, ...], dict[str, AppPick]] = {}
+    for book, items in chances.items():
+        for item in items:
+            for side in SIDES:
+                pick = pick_for(item, side, payouts.get(item.line.source))
+                sides.setdefault((item.key, item.line.line, side), {})[book] = pick
+    checked = [check_leg(picks, now, rules) for picks in sides.values()]
     worth = sorted((leg for leg in checked if leg.worth_it), key=lambda leg: leg.pick.edge or 0, reverse=True)
     suggestions = best_slips(worth, payouts[app_name])
     typer.echo("")
@@ -653,22 +673,27 @@ def _saved_legs(state: Path, numbers: str) -> list[dict[str, str]]:
 
 
 def _find_legs(
-    wanted: Sequence[dict[str, str]], chances: Sequence[AppChance], payouts: Payouts, config: CollectorConfig
-) -> tuple[list[AppPick], list[str]]:
-    """The saved legs in this read, and the ones it does not have."""
-    found: list[AppPick] = []
+    wanted: Sequence[dict[str, str]],
+    chances: Mapping[str, Sequence[AppChance]],
+    payouts: Payouts,
+    config: CollectorConfig,
+) -> tuple[list[dict[str, AppPick]], list[str]]:
+    """The saved legs in this read, each as every fair book that prices it rates it, and the ones none has."""
+    found: list[dict[str, AppPick]] = []
     missing: list[str] = []
     for leg in wanted:
         game = game_key(
             leg["home_team"], leg["away_team"], datetime.fromisoformat(leg["starts_at"]), config.timezone
         )
         key = (game, player_key(leg["player"]), leg["stat"], Decimal(leg["line"]))
-        item = next(
-            (item for item in chances if (*item.key, item.line.line) == key),
-            None,
-        )
-        if item is None:
-            missing.append(leg["text"])
+        picks = {
+            book: pick_for(item, leg["side"], payouts.get(item.line.source))
+            for book, items in chances.items()
+            for item in items
+            if (*item.key, item.line.line) == key
+        }
+        if picks:
+            found.append(picks)
         else:
-            found.append(pick_for(item, leg["side"], payouts.get(item.line.source)))
+            missing.append(leg["text"])
     return found, missing

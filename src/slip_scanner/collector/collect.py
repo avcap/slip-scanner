@@ -275,7 +275,8 @@ def run_pull(
                 quotes = provider.props(game.external_id, config.markets, config.books)
             except ProviderError as error:
                 result.errors.append(f"{game.away_team} at {game.home_team}: {error}")
-                if error.fatal:
+                # A free site can fail on one game and answer for the next. A source that charges stops.
+                if error.fatal and not source.is_free:
                     break
                 continue
             finally:

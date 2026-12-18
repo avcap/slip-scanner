@@ -14,7 +14,7 @@ from slip_scanner.collector.config import CollectorConfig, SourceConfig
 from slip_scanner.collector.provider import PropQuote, ProviderError, ScheduledGame
 from slip_scanner.comparison.run import compare_run
 from slip_scanner.comparison.text import describe
-from slip_scanner.db.models import CollectorRun, PracticeBet, PracticePick
+from slip_scanner.db.models import CollectorRun, PracticeBet, PracticePick, PropSnapshot, Sportsbook
 from slip_scanner.payouts import AppPayouts, Entry, load_payouts
 
 ET = ZoneInfo("America/New_York")
@@ -83,11 +83,11 @@ def ticking(now):
     return lambda: now + timedelta(seconds=next(seconds))
 
 
-def compare_now(engine, *books, apps=(), now=MORNING):
+def compare_now(engine, *books, apps=(), now=MORNING, **options):
     items, clock = sources(*books), ticking(now)
     boards = pull_boards(engine, apps, clock=clock)
     results = [collect_now(engine, source, clock=clock) for source in items]
-    return compare_run(engine, items, CONFIG, PAYOUTS, results, boards, clock=clock)
+    return compare_run(engine, items, CONFIG, PAYOUTS, results, boards, clock=clock, **options)
 
 
 def log(engine):
@@ -243,6 +243,28 @@ def test_a_second_run_logs_only_the_app_picks_that_changed(clean_engine):
     # 50% x 1.06 against the 53.45% that a 2-pick entry at 3.5x needs.
     assert (first.side, first.fair_multiplicative) == ("under", 0.5)
     assert first.needs == pytest.approx(0.53452 / 1.06, abs=1e-4)
+
+
+def test_app_picks_are_also_logged_by_the_other_fair_books_each_by_itself(clean_engine):
+    pinnacle, fanduel = Book("pinnacle", [points(-110, -110)]), Book("fanduel", [points(-130, 100)])
+    only = compare_now(clean_engine, pinnacle, fanduel, apps=[App()])
+    assert only.logged_picks == 1
+    later = MORNING + timedelta(minutes=5)
+    both = compare_now(
+        clean_engine, pinnacle, fanduel, apps=[App()], now=later, also_rate_by=("pinnacle", "fanduel")
+    )
+    assert both.logged_picks == 1
+    with Session(clean_engine) as session:
+        by_book = dict(
+            session.execute(
+                select(Sportsbook.key, PracticePick.fair_multiplicative)
+                .join(PropSnapshot, PropSnapshot.id == PracticePick.fair_snapshot_id)
+                .join(Sportsbook, Sportsbook.id == PropSnapshot.sportsbook_id)
+            ).all()
+        )
+    # The under pays more, so it is the better side at both. FanDuel's own fair chance of it, not Pinnacle's.
+    assert by_book["pinnacle"] == 0.5
+    assert by_book["fanduel"] == pytest.approx(0.4694, abs=1e-3)
 
 
 class App:

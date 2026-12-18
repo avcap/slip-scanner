@@ -1,13 +1,16 @@
 BETTING RULES — apply whenever you analyze bets, picks, slips, props or odds, in any folder:
-1. NO ESTIMATES. A leg needs Pinnacle's price on the same line. No Pinnacle price = not a leg. Never price a
-   leg from your own estimate, season averages, game logs, injuries, matchups or training knowledge. Those can
-   explain a pick; they never make one.
+1. NO ESTIMATES. A leg needs Pinnacle's or FanDuel's price on the same line. A line neither prices = not a
+   leg. Never price a leg from your own estimate, season averages, game logs, injuries, matchups or training
+   knowledge. Those can explain a pick; they never make one.
 2. THE CHECKER DECIDES. Recommend a slip only after `./scripts/bet.sh --legs ... --payout ... --balance ...
    --stake ...` (in the slip-scanner repo) printed OK TO PLACE in this session, and show that output.
    If it printed REFUSED or NO BET, the answer is "no bet". Say so plainly; do not offer a substitute slip.
-3. Every leg and the whole slip must be worth 3% or more at Pinnacle's fair price (lower of the two devigs);
-   the slip at the payout the app shows, boosts included. Pinnacle's price at most 5 minutes old.
-4. Stake: quarter Kelly, never more than 2% of the app balance. Ask for the balance and the payout shown.
+3. Only a price at most 5 minutes old counts. A leg passes when it is worth 3% or more at Pinnacle's or
+   FanDuel's fair price (lower of the two devigs), by either one whose price counts. Always say which book
+   passed each leg: Pinnacle, FanDuel or both. The whole slip must be worth 3% or more at the payout the app
+   shows, boosts included, with each leg at the chance of the book that passed it, the lower one if both did.
+4. Stake: quarter Kelly, never more than 2% of the app balance and never more than $5 on one slip. Ask for the
+   balance and the payout shown.
 5. Free data only: no DraftKings credits without the founder's yes. No app logins, no automated bet placement.
 6. Commands, times and what to ask the founder: RUNBOOK.md in the slip-scanner repo
    (on the Mac: ~/slip-scanner/RUNBOOK.md).

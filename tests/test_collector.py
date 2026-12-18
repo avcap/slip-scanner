@@ -293,11 +293,21 @@ def test_one_bad_game_does_not_block_the_others(clean_engine):
     assert (run.status, run.error) == ("failed", "Away 1 at Home 1: HTTP 404")
 
 
-def test_a_fatal_error_stops_the_run(clean_engine):
+def test_a_fatal_error_stops_a_source_that_charges(clean_engine):
     provider = FakeProvider(EARLY, LATE)
     provider.failures = {"early": ProviderError("HTTP 401 INVALID_KEY", fatal=True)}
     assert tick(clean_engine, provider, at(10)).failed
     assert provider.calls == ["early"]
+
+
+def test_a_free_source_skips_a_failed_game_and_reads_the_rest(clean_engine, monkeypatch):
+    provider = FakeProvider(EARLY, LATE)
+    monkeypatch.setattr(provider, "props_cost", lambda markets, books: 0, raising=False)
+    provider.failures = {"early": ProviderError("FanDuel's format changed: KeyError 'x'", fatal=True)}
+    result = tick(clean_engine, provider, at(10))
+    assert result.failed
+    assert (provider.calls, result.pulls[0].games_collected) == (["early", "late"], 1)
+    assert result.pulls[0].errors == ["Away 1 at Home 1: FanDuel's format changed: KeyError 'x'"]
 
 
 def test_a_crash_closes_the_run(clean_engine):

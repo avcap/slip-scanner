@@ -10,7 +10,8 @@ from sqlalchemy import Connection, Engine, and_, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 
 from slip_scanner.comparison.compare import SIDES, plain
-from slip_scanner.comparison.text import STAT_NAMES
+from slip_scanner.comparison.picks import AppPick
+from slip_scanner.comparison.text import SELLERS, STAT_NAMES
 from slip_scanner.db.models import (
     BoardLine,
     PlayerAlias,
@@ -18,7 +19,9 @@ from slip_scanner.db.models import (
     PropSnapshot,
     Slip,
     SlipLeg,
+    SlipLegQuote,
     Source,
+    Sportsbook,
     StatAlias,
 )
 from slip_scanner.slips import SlipCheck
@@ -33,6 +36,12 @@ class LegRecord:
     text: str
     result: str
     actual: Decimal | None
+    # The fair books that passed the leg when it was placed, by name. Empty when none did.
+    passed_by: tuple[str, ...] = ()
+
+    @property
+    def passed_text(self) -> str:
+        return f"passed by {' and '.join(self.passed_by)}" if self.passed_by else "no passing book saved"
 
 
 @dataclass(frozen=True)
@@ -88,46 +97,64 @@ def save_slip(
         .returning(Slip.id)
     ).scalar_one()
     for number, leg in enumerate(check.legs, 1):
+        # Every book's rating of the leg goes to the practice log, so each book is graded by itself.
+        pick_ids = {view.book: _log_pick(connection, view.pick) for view in leg.views}
         pick, item = leg.pick, leg.pick.item
-        key = {
-            "board_line_id": item.line.row_id,
-            "fair_snapshot_id": item.fair.snapshot_id,
-            "fair_captured_at": item.fair.snapshot_at,
-            "side": pick.side,
-        }
-        index = SIDES.index(pick.side)
-        connection.execute(
-            insert(PracticePick)
-            .values(
-                **key,
-                fair_multiplicative=item.multiplicative[index],
-                fair_power=item.power[index],
-                needs=pick.needs,
-            )
-            .on_conflict_do_nothing()
-        )
-        pick_id = connection.execute(
-            select(PracticePick.id).where(
-                *(getattr(PracticePick, name) == value for name, value in key.items())
-            )
-        ).scalar_one()
         game_id = connection.execute(
             select(BoardLine.game_id).where(BoardLine.id == item.line.row_id)
         ).scalar_one()
-        connection.execute(
-            insert(SlipLeg).values(
+        leg_id = connection.execute(
+            insert(SlipLeg)
+            .values(
                 slip_id=slip_id,
                 leg_no=number,
                 board_line_id=item.line.row_id,
                 game_id=game_id,
-                practice_pick_id=pick_id,
+                practice_pick_id=pick_ids[leg.view.book],
                 side=pick.side,
                 line=item.line.line,
                 fair_probability=pick.chance,
                 devig_method=DEVIG,
             )
-        )
+            .returning(SlipLeg.id)
+        ).scalar_one()
+        # The prices of the books that passed the leg. Which books those were is read back from here.
+        for view in leg.views:
+            if view.passed:
+                connection.execute(
+                    insert(SlipLegQuote).values(
+                        slip_leg_id=leg_id,
+                        prop_snapshot_id=view.pick.item.fair.snapshot_id,
+                        snapshot_captured_at=view.pick.item.fair.snapshot_at,
+                        role="entry",
+                    )
+                )
     return slip_id
+
+
+def _log_pick(connection: Connection, pick: AppPick) -> int:
+    """This rating's row in the practice log, added if it is not there."""
+    item = pick.item
+    key = {
+        "board_line_id": item.line.row_id,
+        "fair_snapshot_id": item.fair.snapshot_id,
+        "fair_captured_at": item.fair.snapshot_at,
+        "side": pick.side,
+    }
+    index = SIDES.index(pick.side)
+    connection.execute(
+        insert(PracticePick)
+        .values(
+            **key,
+            fair_multiplicative=item.multiplicative[index],
+            fair_power=item.power[index],
+            needs=pick.needs,
+        )
+        .on_conflict_do_nothing()
+    )
+    return connection.execute(
+        select(PracticePick.id).where(*(getattr(PracticePick, name) == value for name, value in key.items()))
+    ).scalar_one()
 
 
 def settle(engine: Engine) -> int:
@@ -190,6 +217,7 @@ def records(connection: Connection) -> list[SlipRecord]:
             Slip.rule_problems,
             Slip.status,
             Slip.payout_amount,
+            SlipLeg.id.label("leg_id"),
             SlipLeg.side,
             SlipLeg.line,
             SlipLeg.result,
@@ -212,12 +240,28 @@ def records(connection: Connection) -> list[SlipRecord]:
         .join(StatAlias, StatAlias.id == PropSnapshot.stat_alias_id)
         .order_by(Slip.placed_at.desc(), Slip.id, SlipLeg.leg_no)
     ).all()
+    passed_by: dict[int, list[str]] = {}
+    for quote in connection.execute(
+        select(SlipLegQuote.slip_leg_id, Sportsbook.key)
+        .join(
+            PropSnapshot,
+            and_(
+                PropSnapshot.id == SlipLegQuote.prop_snapshot_id,
+                PropSnapshot.captured_at == SlipLegQuote.snapshot_captured_at,
+            ),
+        )
+        .join(Sportsbook, Sportsbook.id == PropSnapshot.sportsbook_id)
+        .where(SlipLegQuote.role == "entry")
+        .order_by(Sportsbook.key.desc())
+    ):
+        passed_by.setdefault(quote.slip_leg_id, []).append(SELLERS.get(quote.key, quote.key))
     slips: dict[int, SlipRecord] = {}
     for row in rows:
         leg = LegRecord(
             f"{row.player} {row.side.upper()} {plain(row.line)} {STAT_NAMES.get(row.stat, row.stat)}",
             row.result,
             row.actual_value,
+            tuple(passed_by.get(row.leg_id, ())),
         )
         if row.id in slips:
             slips[row.id] = replace(slips[row.id], legs=(*slips[row.id].legs, leg))
@@ -255,6 +299,16 @@ def describe(slips: list[SlipRecord], timezone: ZoneInfo) -> Iterator[str]:
         if group:
             group_profit = sum((slip.profit or Decimal(0) for slip in group), Decimal(0))
             yield f"  {label}: {len(group)} settled, ${group_profit:+.2f}"
+    # A leg both books passed counts for both.
+    by_book: dict[str, list[str]] = {}
+    for slip in slips:
+        for leg in slip.legs:
+            for book in leg.passed_by:
+                by_book.setdefault(book, []).append(leg.result)
+    for book, results in sorted(by_book.items(), reverse=True):
+        hit, miss = results.count("hit"), results.count("miss")
+        rate = f", {hit / (hit + miss):.0%} hit" if hit + miss else ""
+        yield f"  legs {book} passed: {len(results)}, {hit} hit, {miss} missed{rate}"
     for slip in slips:
         when = slip.placed_at.astimezone(timezone)
         rules = {True: "passed the rules", False: "BROKE THE RULES", None: "not checked"}[slip.rules_passed]
@@ -269,7 +323,7 @@ def describe(slips: list[SlipRecord], timezone: ZoneInfo) -> Iterator[str]:
         )
         for leg in slip.legs:
             actual = f" ({plain(leg.actual)})" if leg.actual is not None else ""
-            yield f"  {leg.result.upper():>7}  {leg.text}{actual}"
+            yield f"  {leg.result.upper():>7}  {leg.text}{actual}, {leg.passed_text}"
         if slip.rule_problems:
             yield f"  Broke: {slip.rule_problems}"
 

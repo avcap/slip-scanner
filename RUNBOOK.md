@@ -1,21 +1,25 @@
 # Betting-day runbook
 
-Everything here is free: it reads Pinnacle, the apps and ESPN, never DraftKings. Run it in Terminal from
+Everything here is free: it reads Pinnacle, FanDuel, the apps and ESPN, never DraftKings. Run it in Terminal from
 `~/slip-scanner`.
 
 ## The rules
 
 The checker (`./scripts/bet.sh`) refuses any slip that breaks one. A Claude session gets them before every message
-(`~/.claude/hooks/betting-rules.sh`).
+(`~/.claude/hooks/betting-rules.sh`), in this folder only.
 
-1. **No estimates.** Every leg needs Pinnacle's price on the same line. A line Pinnacle doesn't price can't be a
-   leg, however good it looks from game logs, injuries or anyone's read.
-2. **Pinnacle's price is at most 5 minutes old** when the slip is checked.
-3. **Every leg is worth 3% or more** at the app's multiplier.
-4. **The whole slip is worth 3% or more** at the payout the app shows, boosts included.
-5. **Stake: a quarter Kelly stake, never more than 2% of your app balance.** On $100 that is $2.00 at most.
+1. **No estimates.** Every leg needs Pinnacle's or FanDuel's price on the same line. A line neither prices can't
+   be a leg, however good it looks from game logs, injuries or anyone's read.
+2. **Only a price at most 5 minutes old counts** when the slip is checked.
+3. **Every leg is worth 3% or more** at the app's multiplier, by Pinnacle or by FanDuel. One of them with a price
+   that counts is enough. Each leg says which book passed it: Pinnacle, FanDuel or both, with both books' numbers
+   and how old each price is. The slip record and the grading keep that, so each book's results add up by itself.
+4. **The whole slip is worth 3% or more** at the payout the app shows, boosts included. Each leg counts at the
+   chance of the book that passed it, and at the lower of the two if both did.
+5. **Stake: a quarter Kelly stake, never more than 2% of your app balance, and never more than $5 on one slip.**
+   On $100 that is $2.00 at most.
 
-The numbers are in `config/strategy.yaml`, plus `minimum_value: 0.03` in `config/collector.yaml` and
+The numbers and the two books are in `config/strategy.yaml`, plus `minimum_value: 0.03` in `config/collector.yaml` and
 `config/nfl.yaml`.
 
 ## What you give on a betting day
@@ -37,8 +41,9 @@ The numbers are in `config/strategy.yaml`, plus `minimum_value: 0.03` in `config
 
 - **NO BET** means fewer than 2 legs pass. Don't place anything that day.
 - **REFUSED** lists every broken rule. Don't place that slip.
-- `--wait`: Pinnacle's free prices update about every 15 minutes, so a price is often more than 5 minutes old. With
-  `--wait`, the checker reads again every 2 minutes, for up to 20, until it is fresh.
+- `--wait`: Pinnacle's free prices update about every 15 minutes, so its price is often more than 5 minutes old.
+  FanDuel's is read as you run the command. If a leg is only worth it by a price that is too old, `--wait` reads
+  again every 2 minutes, for up to 20, until one is fresh.
 - Add `--nfl` to steps 1, 3 and 4 for football.
 
 ## When
@@ -68,12 +73,18 @@ The same commands work in a Claude Code cloud session, with the Mac off. Open th
 In the cloud the database is Neon, and your Mac keeps a backup of it. A cloud session never upgrades Neon's tables
 by itself: it stops and asks.
 
-## What runs on its own
+## The daily schedule on this Mac
 
-Once you say yes, `./scripts/install-schedule.sh` makes this Mac scan at 11:00 AM, 3:00 PM, 6:15 PM and 7:45 PM,
-and grade at 9:00 AM, every day. Each run saves a report in `reports/` and shows a Mac notification such as
-"NBA 2 legs pass, NFL 0 legs pass". It does not place or check slips: you do steps 2 to 4. To stop it:
-`./scripts/install-schedule.sh --remove`.
+| What | Command |
+|---|---|
+| Switch the daily schedule on | `./scripts/install-schedule.sh` |
+| Switch it off | `./scripts/install-schedule.sh --remove` |
+| Run one scan right now, NBA and NFL | `./scripts/scheduled-scan.sh` |
+| Run the morning grading right now | `./scripts/morning.sh` |
+
+Switched on, this Mac scans at 11:00 AM, 3:00 PM, 6:15 PM and 7:45 PM, and grades at 9:00 AM, every day. Each run
+saves a report in `reports/` and shows a Mac notification such as "NBA 2 legs pass, NFL 0 legs pass". It does not
+place or check slips: you do steps 2 to 4.
 
 - The Mac must be awake. A missed time runs when it wakes. Running with the Mac closed and alerts by Telegram
   is the next piece, not built yet.
@@ -85,7 +96,8 @@ and grade at 9:00 AM, every day. Each run saves a report in `reports/` and shows
 ## Not handled
 
 - Bets during a game: no free source has live player prices.
-- Legs Pinnacle doesn't price, like fumbles, longest catch or anytime touchdowns. By rule 1 they are not legs.
+- Legs neither Pinnacle nor FanDuel prices here, like fumbles, longest catch or anytime touchdowns. By rule 1 they
+  are not legs.
 - Flex slips: the checker only does all-or-nothing slips.
 - The app's payout table is still unchecked by you. The check uses the payout the app shows, so a wrong table can
   only make the suggested slips look better or worse than the app's real payout.

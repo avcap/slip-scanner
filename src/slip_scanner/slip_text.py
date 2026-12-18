@@ -18,13 +18,14 @@ def leg_list(
     timezone: ZoneInfo,
 ) -> Iterator[str]:
     """The legs worth it, numbered, then the best slips of them."""
-    fair = seller(rules.fair_book)
+    limit = round(rules.max_price_age.total_seconds() / 60)
     yield (
-        f"LEGS THAT PASS THE RULES on {seller(app)}: {len(legs)}. Each has {fair}'s price on the same line "
-        f"and is worth {rules.minimum_edge:.0%} or more."
+        f"LEGS THAT PASS THE RULES on {seller(app)}: {len(legs)}. Each has {rules.fair_names}'s price on the "
+        f"same line and is worth {rules.minimum_edge:.0%} or more by one of them. A price over {limit} min "
+        "old does not count."
     )
     for number, leg in enumerate(legs, 1):
-        yield f"  {number}. {_leg(leg, rules, timezone)}"
+        yield f"  {number}. {_leg(leg, timezone)}"
     if len(legs) < 2:
         yield "\nNO BET: fewer than 2 legs pass. Do not fill a slip with legs that don't."
         return
@@ -54,7 +55,7 @@ def verdict(check: SlipCheck, *, rules: Rules, timezone: ZoneInfo) -> Iterator[s
         yield "REFUSED. Do not place this slip:"
         yield from (f"  - {problem}" for problem in check.problems)
     for number, leg in enumerate(check.legs, 1):
-        yield f"  Leg {number}: {_leg(leg, rules, timezone)}"
+        yield f"  Leg {number}: {_leg(leg, timezone)}"
     if check.legs:
         yield (
             f"  Slip: chance {check.chance:.1%}, worth {check.edge:+.1%} "
@@ -64,21 +65,25 @@ def verdict(check: SlipCheck, *, rules: Rules, timezone: ZoneInfo) -> Iterator[s
         yield "  Same game: the chance assumes the legs are independent."
     if check.stake_limit > 0:
         share = f"{rules.max_stake_share:.0%}"
-        yield f"  Most to stake: ${check.stake_limit:.2f} (quarter Kelly, at most {share} of the balance)."
+        yield (
+            f"  Most to stake: ${check.stake_limit:.2f} "
+            f"(quarter Kelly, at most {share} of the balance and ${rules.max_stake:g})."
+        )
     elif check.legs:
         yield "  Most to stake: nothing, this slip has no edge."
 
 
-def _leg(leg: Leg, rules: Rules, timezone: ZoneInfo) -> str:
+def _leg(leg: Leg, timezone: ZoneInfo) -> str:
+    """Says which books passed the leg, then each book's own number and how old its price is."""
     pick = leg.pick
     game = pick.item.line.game
     assert game is not None  # Lines without a game are not compared.
     teams = f"{game.away_team.split()[-1]} at {game.home_team.split()[-1]}"
     when = f"{game.starts_at.astimezone(timezone):%a %-I:%M %p}"
     multiplier = "" if pick.multiplier in (None, 1) else f", pays {pick.multiplier:g}x"
-    edge = f"{pick.edge:+.1%}" if pick.edge is not None else "no edge"
-    needs = f", needs {pick.needs:.1%}" if pick.needs else ""
-    age = f"{seller(rules.fair_book)}'s price {leg.minutes_old} min old"
+    needs = f"; needs {pick.needs:.1%}" if pick.needs else ""
+    status = leg.passed_text
     if leg.stale:
-        age += ", too old: check again before placing"
-    return f"{leg.text}{multiplier}: {edge} (chance {pick.chance:.1%}{needs}; {age}) ({teams}, {when})"
+        status = "NOT PASSED NOW, every price that likes it is too old: check again before placing"
+    books = "; ".join(view.text for view in leg.views)
+    return f"{leg.text}{multiplier}: {status}. {books}{needs} ({teams}, {when})"
