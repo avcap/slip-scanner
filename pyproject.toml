@@ -17,6 +17,7 @@ dependencies = [
     "pyyaml>=6",
     "sqlalchemy>=2.0.30",
     "typer>=0.12",
+    "websockets>=15",
 ]
 
 [project.scripts]

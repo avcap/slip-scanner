@@ -1,7 +1,11 @@
 """Settings from the environment or .env."""
 
+import os
+
 from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from slip_scanner import neon_websocket
 
 
 class Settings(BaseSettings):
@@ -21,4 +25,10 @@ class Settings(BaseSettings):
 
 
 def load_settings() -> Settings:
-    return Settings()  # type: ignore[call-arg]  # Values come from the environment.
+    settings = Settings()  # type: ignore[call-arg]  # Values come from the environment.
+    # Cloud sessions can't reach Postgres's own port, so Neon is reached over its WebSocket there.
+    if os.environ.get("SLIP_SCANNER_CLOUD") == "1" and neon_websocket.is_neon(settings.database_url):
+        return settings.model_copy(
+            update={"database_url": neon_websocket.through_websocket(settings.database_url)}
+        )
+    return settings
