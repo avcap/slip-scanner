@@ -10,13 +10,12 @@
 fair_books: [pinnacle, fanduel]
 
 # When to scan for a slip to place: this long before the game starts, when lineups and injury news settle.
-# `bet.sh --keep-watching` scans again every `watch_every_minutes` for that long, and stops as soon as
-# `watch_stops_at_legs` legs pass. Founder, 2026-12-18.
+# `bet.sh --keep-watching` scans again every `watch_every_minutes` for that long and lists the legs that pass
+# at every scan. It never stops early: lines keep moving. Founder, 2026-12-19.
 watch_minutes:
   basketball_nba: 60
   americanfootball_nfl: 90
 watch_every_minutes: 5
-watch_stops_at_legs: 2
 
 # A fair book's price counts only when it is at most this old. Approved for alerts on 2026-12-17.
 max_price_age_minutes: 5

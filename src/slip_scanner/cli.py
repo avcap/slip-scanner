@@ -511,7 +511,7 @@ def slip_command(
         bool,
         typer.Option(
             "--keep-watching",
-            help="List the legs again every few minutes, and stop as soon as enough pass. Places nothing.",
+            help="List the legs again every few minutes, through the last stretch. Places nothing.",
         ),
     ] = False,
 ) -> None:
@@ -569,26 +569,24 @@ def slip_command(
 
         chances, failed = read()
         if legs is None:
-            every, enough = strategy.watch_every_minutes, strategy.watch_stops_at_legs
+            every = strategy.watch_every_minutes
             scans = strategy.watch_minutes[config.sport] // every + 1 if keep_watching else 1
+            # Every scan shows its list, because the lines keep moving: a leg that passes now can be gone
+            # at the next scan. The numbers of the newest list are the ones a slip is checked by.
             for scan in range(1, scans + 1):
+                if keep_watching:
+                    now = utc_now().astimezone(config.timezone)
+                    typer.echo(f"\n{now:%-I:%M %p}  SCAN {scan} of {scans}")
                 worth = _worth_legs(chances, rules, payouts)
-                passing = sum(leg.passed for leg in worth)
-                if scan == scans or (keep_watching and passing >= enough):
+                _show_legs(worth, chances, rules, payouts, app_name, money["balance"], config, state)
+                if scan == scans:
                     break
-                now = utc_now().astimezone(config.timezone)
-                typer.echo(
-                    f"{now:%-I:%M %p}  scan {scan} of {scans}: {passing} legs pass now. "
-                    f"Next scan in {every} minutes."
-                )
+                typer.echo(f"\nNext scan in {every} minutes.")
                 time.sleep(every * WATCH_SECONDS_PER_MINUTE)
                 chances, failed = read()
-            _show_legs(worth, chances, rules, payouts, app_name, money["balance"], config, state)
-            if keep_watching and passing >= enough:
-                typer.echo(f"\nSTOPPED WATCHING at scan {scan} of {scans}: {passing} legs pass now.")
-            elif keep_watching:
+            if keep_watching:
                 minutes = strategy.watch_minutes[config.sport]
-                typer.echo(f"\nSTOPPED WATCHING after {minutes} minutes: fewer than {enough} legs passed.")
+                typer.echo(f"\nSTOPPED WATCHING after {minutes} minutes.")
             if failed:
                 raise typer.Exit(1)
             return

@@ -43,7 +43,6 @@ class Strategy(BaseModel):
     # By sport: how long `slip --keep-watching` keeps scanning.
     watch_minutes: dict[str, int]
     watch_every_minutes: int = Field(ge=1)
-    watch_stops_at_legs: int = Field(ge=1)
 
     @classmethod
     def load(cls, path: Path) -> "Strategy":

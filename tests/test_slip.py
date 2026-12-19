@@ -1,5 +1,6 @@
 """The slip checker: from the sites' answers to the legs, the check of a slip and the graded record."""
 
+import re
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -430,7 +431,7 @@ def test_a_book_passes_a_leg_only_with_a_fresh_price_worth_the_minimum():
         check_leg({}, BEFORE, RULES)
 
 
-def test_keep_watching_scans_again_and_stops_as_soon_as_two_legs_pass(run, monkeypatch):
+def test_keep_watching_lists_the_legs_at_every_scan_and_never_stops_early(run, monkeypatch):
     reads = iter([(GOOD[0], *FLIP), (GOOD[0], *FLIP)])
     original = Site.props
 
@@ -442,36 +443,38 @@ def test_keep_watching_scans_again_and_stops_as_soon_as_two_legs_pass(run, monke
     monkeypatch.setattr(Site, "props", props)
     result = run("slip", "--keep-watching")
     assert result.exit_code == 0, result.output
-    assert "scan 1 of 13: 1 legs pass now. Next scan in 5 minutes." in result.output
-    assert "scan 2 of 13: 1 legs pass now." in result.output
-    assert run.slept == [300, 300]  # Five minutes, in seconds, before each of the two later scans.
-    assert "scan 3 of 13: " not in result.output.replace("at scan 3 of 13: ", "")
-    assert "LEGS THAT PASS THE RULES on Underdog: 2." in result.output
-    assert result.output.count("LEGS THAT PASS THE RULES") == 1
-    assert result.output.endswith("STOPPED WATCHING at scan 3 of 13: 2 legs pass now.\n")
-    # The numbers of that last list are the ones a slip is checked by.
+    # Two legs pass from the third scan on, and the watch still runs all thirteen scans.
+    assert run.slept == [300] * 12  # Five minutes, in seconds, before each later scan.
+    assert result.output.count("LEGS THAT PASS THE RULES") == 13
+    assert result.output.count("LEGS THAT PASS THE RULES on Underdog: 1.") == 2
+    assert result.output.count("LEGS THAT PASS THE RULES on Underdog: 2.") == 11
+    # Every list is under the time it was made.
+    for scan in range(1, 14):
+        assert re.search(rf"\n\d+:\d\d [AP]M  SCAN {scan} of 13\n", result.output)
+    assert result.output.endswith("STOPPED WATCHING after 60 minutes.\n")
+    # The numbers of the last list are the ones a slip is checked by.
     assert run("slip", "--legs", "1,2", *SLIP).exit_code == 0
 
 
-def test_keep_watching_stops_after_the_last_scan_when_nothing_passes(run):
+def test_keep_watching_lists_every_scan_when_nothing_passes(run):
     result = run("slip", "--keep-watching", quotes=FLIP)
-    assert "scan 12 of 13: 0 legs pass now." in result.output
-    assert result.output.count("LEGS THAT PASS THE RULES") == 1
-    assert "NO BET: fewer than 2 legs pass." in result.output
-    assert result.output.endswith("STOPPED WATCHING after 60 minutes: fewer than 2 legs passed.\n")
+    assert "SCAN 13 of 13" in result.output
+    assert result.output.count("LEGS THAT PASS THE RULES") == 13
+    assert result.output.count("NO BET: fewer than 2 legs pass.") == 13
+    assert result.output.endswith("STOPPED WATCHING after 60 minutes.\n")
 
 
 def test_the_watch_is_an_hour_for_the_nba_and_ninety_minutes_for_the_nfl():
     strategy = Strategy.load(CONFIG_FILE.parent / "strategy.yaml")
     assert strategy.watch_minutes == {"basketball_nba": 60, "americanfootball_nfl": 90}
-    assert (strategy.watch_every_minutes, strategy.watch_stops_at_legs) == (5, 2)
+    assert strategy.watch_every_minutes == 5
 
 
 def test_keep_watching_does_not_count_a_leg_whose_only_good_price_is_too_old(run):
     result = run("slip", "--keep-watching", **STALE)
-    assert "scan 12 of 13: 0 legs pass now." in result.output
+    assert "SCAN 13 of 13" in result.output
     assert "NOT PASSED NOW" in result.output
-    assert "STOPPED WATCHING after 60 minutes: fewer than 2 legs passed." in result.output
+    assert result.output.endswith("STOPPED WATCHING after 60 minutes.\n")
 
 
 def test_keep_watching_does_not_check_a_slip(run):

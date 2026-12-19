@@ -55,8 +55,8 @@ The numbers and the two books are in `config/strategy.yaml`, plus `minimum_value
 
 **Lines move most in that last stretch, so keep watching through it:** `./scripts/watch-scan.sh` (NBA) or
 `./scripts/watch-scan.sh --nfl`. Start it once, at about the 1 hour or 90 minute mark. It scans every 5 minutes,
-for 60 minutes (NBA) or 90 (NFL), and stops as soon as 2 legs pass, showing the list. It places nothing and is
-free. Then check the slip with `./scripts/bet.sh --legs ...` as always.
+for 60 minutes (NBA) or 90 (NFL), and shows the list with its time at every scan. It never stops early,
+because lines keep moving. It places nothing and is free. Then check the slip with `./scripts/bet.sh --legs ...` as always.
 
 The times in the table below were a first guess and are older than that rule.
 
@@ -79,8 +79,8 @@ The same commands work in a Claude Code cloud session, with the Mac off. Open th
 
 - "Run ./scripts/bet.sh" (or "... --nfl"): one scan now, for one sport
 - "Run ./scripts/scheduled-scan.sh": one scan now of the NBA and the NFL together, saved in `reports/`
-- "Run ./scripts/watch-scan.sh" (or "... --nfl"): keep scanning every 5 minutes until 2 legs pass or the hour
-  (90 minutes for the NFL) is up
+- "Run ./scripts/watch-scan.sh" (or "... --nfl"): keep scanning every 5 minutes for the hour (90 minutes for
+  the NFL), listing the legs that pass each time
 - "Check legs 1,2 at a payout of 3.15, balance 100, stake 2, and wait for a fresh price"
 - "It said OK. Save it as placed, cash"
 - "Run ./scripts/results.sh"
