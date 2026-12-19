@@ -26,9 +26,17 @@ MORNING_AFTER = TIP + timedelta(hours=8)
 PRA = "player_points_rebounds_assists"
 
 
-def scored(name, points, rebounds=0, assists=0):
+def scored(name, points, rebounds=0, assists=0, *, threes=0, steals=0, blocks=0):
     stats = {"player_points": points, "player_rebounds": rebounds, "player_assists": assists}
-    return PlayerResult(name, True, {**stats, PRA: points + rebounds + assists})
+    more = {
+        "player_threes": threes,
+        "player_steals": steals,
+        "player_blocks": blocks,
+        "player_points_rebounds": points + rebounds,
+        "player_points_assists": points + assists,
+        "player_rebounds_assists": rebounds + assists,
+    }
+    return PlayerResult(name, True, {**stats, PRA: points + rebounds + assists, **more})
 
 
 class FakeResults:
@@ -418,7 +426,7 @@ def test_espn_games(name, completed, state):
 
 
 def box(*teams):
-    names = ["MIN", "PTS", "REB", "AST"]
+    names = ["MIN", "PTS", "REB", "AST", "3PT", "STL", "BLK"]
     return {
         "boxscore": {
             "players": [{"statistics": [{"names": names, "athletes": list(team)}]} for team in teams]
@@ -427,12 +435,12 @@ def box(*teams):
 
 
 def test_espn_box_score_and_rosters():
-    sheet = box([athlete("Anthony Davis", "38", "31", "19", "3")], [athlete("Paul George")])
+    sheet = box([athlete("Anthony Davis", "38", "31", "19", "3", "1-8", "2", "4")], [athlete("Paul George")])
     rosters = [{"athletes": [{"id": "1", "displayName": name}]} for name in ("Derrick White", "Trae Young")]
     site, requests = espn(sheet, *rosters)
     game = GameResult("1", "Boston Celtics", "Washington Wizards", TIP, GameState.FINAL, ("2", "27"))
     assert site.players(game) == [
-        scored("Anthony Davis", 31, 19, 3),
+        scored("Anthony Davis", 31, 19, 3, threes=1, steals=2, blocks=4),
         PlayerResult("Paul George", False),
     ]
     assert site.rosters(game) == [PlayerResult("Derrick White", False), PlayerResult("Trae Young", False)]
@@ -445,9 +453,11 @@ def test_espn_box_score_and_rosters():
 @pytest.mark.parametrize(
     "body",
     [
-        box([athlete("Anthony Davis", "38", "31", "19", "3")]),
+        box([athlete("Anthony Davis", "38", "31", "19", "3", "1-8", "2", "4")]),
         box([athlete("Anthony Davis", "38", "31")], []),
-        box([athlete("Anthony Davis", "38", "--", "19", "3")], []),
+        box([athlete("Anthony Davis", "38", "--", "19", "3", "1-8", "2", "4")], []),
+        box([athlete("Anthony Davis", "38", "31", "19", "3", "1", "2", "4")], []),
+        box([athlete("Anthony Davis", "38", "31", "19", "3", "1-8", "2", "--")], []),
         {"boxscore": {}},
     ],
 )

@@ -93,6 +93,16 @@ def test_each_stat_with_both_prices_and_the_time_pinnacle_refreshed_them():
     assert (sleeps, api.props_cost(ALL, []), api.usage) == ([1.0], 0, None)
 
 
+def test_threes_are_read_when_asked_for():
+    quotes = read([prop(2), prop(3, "Threes Made")], [price(2), price(3, line=2.5)], ["player_threes"])
+    refreshed = datetime(2026, 12, 17, 6, 38, 28, tzinfo=UTC)
+    assert quotes == [
+        PropQuote(
+            "pinnacle", "Pinnacle", "player_threes", "Deni Avdija", Decimal("2.5"), -115, -105, refreshed
+        )
+    ]
+
+
 def test_only_the_requested_stats_are_returned():
     quotes = read([prop(2), prop(3, "Threes Made"), prop(4, "Assists")], [price(2), price(4)], ALL[:1])
     assert [quote.market for quote in quotes] == ["player_points"]

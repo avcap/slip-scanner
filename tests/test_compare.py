@@ -155,12 +155,54 @@ def test_other_app_lines():
     result = run(
         book("pinnacle", -110, -110),
         app(line="24.5"),
-        app(stat="steals"),
+        app(stat="double_doubles"),
         app(stat="period_1_points"),
         app(stat="Points (Combo)", player="Deni Avdija + Ja Morant"),
         app(game=None),
     )
     assert (result.app_chances, len(result.different_lines), result.unmatched) == ([], 1, [])
+
+
+@pytest.mark.parametrize(
+    ("app_stat", "book_stat"),
+    [
+        ("three_points_made", "player_threes"),
+        ("steals", "player_steals"),
+        ("blocks", "player_blocks"),
+        ("pts_rebs", "player_points_rebounds"),
+        ("pts_asts", "player_points_assists"),
+        ("rebs_asts", "player_rebounds_assists"),
+    ],
+)
+def test_underdogs_other_stats_are_rated_by_the_same_stat_at_a_book(app_stat, book_stat):
+    def rate(*others):
+        prices = [book("fanduel", 114, -144, stat=book_stat), *others]
+        return compare(prices, [app(stat=app_stat)], sport="basketball_nba", fair_book="fanduel", timezone=ET)
+
+    [chance] = rate(book("fanduel", -200, 150)).app_chances
+    assert chance.under == pytest.approx(0.5581, abs=1e-4)
+    # Never by another stat's price, or by the same stat at another number.
+    assert rate().different_lines == []
+    assert (
+        compare(
+            [book("fanduel", 114, -144, stat=book_stat, line="24.5")],
+            [app(stat=app_stat)],
+            sport="basketball_nba",
+            fair_book="fanduel",
+            timezone=ET,
+        ).app_chances
+        == []
+    )
+    assert (
+        compare(
+            [book("fanduel", 114, -144)],
+            [app(stat=app_stat)],
+            sport="basketball_nba",
+            fair_book="fanduel",
+            timezone=ET,
+        ).app_chances
+        == []
+    )
 
 
 def test_nothing_to_compare():

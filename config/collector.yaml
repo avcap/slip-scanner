@@ -7,12 +7,23 @@ timezone: America/New_York
 # their points. Founder, 2026-12-18.
 sources:
   # Read from each book's public website data. Free.
+  # Each book is asked only for the stats it posts: Pinnacle has no steals, blocks or two-stat totals.
   pinnacle:
     books: [pinnacle]
-    markets: [player_points, player_rebounds, player_assists, player_points_rebounds_assists]
+    markets: [player_points, player_rebounds, player_assists, player_points_rebounds_assists, player_threes]
   fanduel:
     books: [fanduel]
-    markets: [player_points, player_rebounds, player_assists, player_points_rebounds_assists]
+    markets:
+      - player_points
+      - player_rebounds
+      - player_assists
+      - player_points_rebounds_assists
+      - player_threes
+      - player_steals
+      - player_blocks
+      - player_points_rebounds
+      - player_points_assists
+      - player_rebounds_assists
 
 # Pick'em apps whose board is stored each time a pull below has games due. Free.
 apps: [underdog, sleeper, prizepicks]

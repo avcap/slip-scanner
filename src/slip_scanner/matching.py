@@ -29,6 +29,20 @@ STATS = {
         "pts_rebs_asts": "player_points_rebounds_assists",
         "pts_reb_ast": "player_points_rebounds_assists",
         "Pts+Rebs+Asts": "player_points_rebounds_assists",
+        # Underdog's names for the stats below. Sleeper's and PrizePicks' are not mapped yet.
+        # Founder, 2026-12-18.
+        "player_threes": "player_threes",
+        "three_points_made": "player_threes",
+        "player_steals": "player_steals",
+        "steals": "player_steals",
+        "player_blocks": "player_blocks",
+        "blocks": "player_blocks",
+        "player_points_rebounds": "player_points_rebounds",
+        "pts_rebs": "player_points_rebounds",
+        "player_points_assists": "player_points_assists",
+        "pts_asts": "player_points_assists",
+        "player_rebounds_assists": "player_rebounds_assists",
+        "rebs_asts": "player_rebounds_assists",
     },
     "americanfootball_nfl": {
         "player_pass_yds": "player_pass_yds",

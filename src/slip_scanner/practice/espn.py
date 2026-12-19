@@ -155,6 +155,9 @@ def _parse_nba_player(names: list[str], row: dict[str, Any]) -> PlayerResult:
         return PlayerResult(name, played=False)
     values = dict(zip(names, row["stats"], strict=True))
     points, rebounds, assists = (int(values[column]) for column in ("PTS", "REB", "AST"))
+    # Threes are written as made-attempted: "1-8".
+    threes, attempted = values["3PT"].split("-")
+    int(attempted)
     return PlayerResult(
         name,
         played=True,
@@ -163,6 +166,12 @@ def _parse_nba_player(names: list[str], row: dict[str, Any]) -> PlayerResult:
             "player_rebounds": rebounds,
             "player_assists": assists,
             "player_points_rebounds_assists": points + rebounds + assists,
+            "player_threes": int(threes),
+            "player_steals": int(values["STL"]),
+            "player_blocks": int(values["BLK"]),
+            "player_points_rebounds": points + rebounds,
+            "player_points_assists": points + assists,
+            "player_rebounds_assists": rebounds + assists,
         },
     )
 

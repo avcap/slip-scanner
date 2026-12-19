@@ -107,9 +107,9 @@ def test_many_games_leave_the_fast_apps_their_turns(clean_engine):
 def test_a_moved_line_is_said_with_the_fair_line(clean_engine):
     underdog = App(
         "underdog",
-        [line("9.5"), line("5.5", stat="rebounds"), line("3.5", stat="blocks")],
-        [line("10.5"), line("6.5", stat="rebounds"), line("4.5", stat="blocks")],
-        [line("9.5"), line("6.5", stat="rebounds"), line("4.5", stat="blocks")],
+        [line("9.5"), line("5.5", stat="rebounds"), line("3.5", stat="double_doubles")],
+        [line("10.5"), line("6.5", stat="rebounds"), line("4.5", stat="double_doubles")],
+        [line("9.5"), line("6.5", stat="rebounds"), line("4.5", stat="double_doubles")],
     )
     assert sorted(watch(clean_engine, [Book("pinnacle", LEVEL)], [underdog], seconds=80)) == [
         "MOVED     Underdog: Baylor Scheierman points 10.5 -> 9.5 (Pinnacle has 9.5 too)",

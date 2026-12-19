@@ -94,6 +94,36 @@ def test_each_stat_is_read_from_its_own_tab():
     assert (api.props_cost(ALL, ["fanduel"]), api.usage) == (0, None)
 
 
+def test_the_stats_only_fanduel_posts_are_read_from_their_tabs():
+    names = {
+        "player_threes": ("player-threes", "MADE_3_POINT_FIELD_GOALS"),
+        "player_steals": ("player-defense", "STEALS"),
+        "player_blocks": ("player-defense", "BLOCKS"),
+        "player_points_rebounds": ("player-combos", "POINTS_+_REBOUNDS"),
+        "player_points_assists": ("player-combos", "POINTS_+_ASSISTS"),
+        "player_rebounds_assists": ("player-combos", "REBOUNDS_+_ASSISTS"),
+    }
+    # Every tab's page carries every kind, and the alternate lines, which are not over/unders.
+    everything = [
+        market(runner("Over", -120 - i), runner("Under", 100 + i), kind=f"PLAYER_AB_TOTAL_{kind}")
+        for i, (_, kind) in enumerate(names.values())
+    ]
+    noise = [
+        market(runner("Over 3.5", -400), runner("Over 4.5", -200), kind="PLAYER_A_ALT_TOTAL_PTS_+_REB"),
+        market(runner("Over", -110), runner("Under", -110), kind="PLAYER_A_TOTAL_POINTS_+_REB_+_AST"),
+    ]
+    api, requests, _ = fanduel(*[page(*everything, *noise)] * 3)
+    assert api.props("7", list(names), ["fanduel"]) == [
+        PropQuote("fanduel", "FanDuel", name, "Deni Avdija", Decimal("25.5"), -120 - i, 100 + i, None)
+        for i, name in enumerate(names)
+    ]
+    assert [request.url.params["tab"] for request in requests] == [
+        "player-threes",
+        "player-defense",
+        "player-combos",
+    ]
+
+
 def test_a_game_without_props_yet_is_empty():
     assert read() == []
     assert fanduel(httpx.Response(200, json={"attachments": {}}))[0].props("1", ALL[:1], []) == []
@@ -126,8 +156,8 @@ def test_sides_that_do_not_match_are_reported(under):
 
 def test_unknown_stats_are_rejected_before_any_request():
     api, requests, _ = fanduel()
-    with pytest.raises(ProviderError, match="No FanDuel market for player_steals"):
-        api.props("1", ["player_steals"], ["fanduel"])
+    with pytest.raises(ProviderError, match="No FanDuel market for player_turnovers"):
+        api.props("1", ["player_turnovers"], ["fanduel"])
     assert requests == []
 
 

@@ -44,6 +44,14 @@ MARKETS = {
     "player_points_rebounds_assists": Market(
         "player-combos", re.compile(r"PLAYER_[A-Z]+_TOTAL_POINTS_\+_REB_\+_AST")
     ),
+    "player_threes": Market("player-threes", re.compile(r"PLAYER_[A-Z]+_TOTAL_MADE_3_POINT_FIELD_GOALS")),
+    "player_steals": Market("player-defense", re.compile(r"PLAYER_[A-Z]+_TOTAL_STEALS")),
+    "player_blocks": Market("player-defense", re.compile(r"PLAYER_[A-Z]+_TOTAL_BLOCKS")),
+    "player_points_rebounds": Market("player-combos", re.compile(r"PLAYER_[A-Z]+_TOTAL_POINTS_\+_REBOUNDS")),
+    "player_points_assists": Market("player-combos", re.compile(r"PLAYER_[A-Z]+_TOTAL_POINTS_\+_ASSISTS")),
+    "player_rebounds_assists": Market(
+        "player-combos", re.compile(r"PLAYER_[A-Z]+_TOTAL_REBOUNDS_\+_ASSISTS")
+    ),
     "player_pass_yds": Market("passing-props", re.compile(r"PLAYER_[A-Z]+_PASSING_YARDS_(HIGH|MEDIUM|LOW)")),
     "player_pass_tds": Market(
         "passing-props", re.compile(r"PLAYER_[A-Z]+_PASSING_TOUCHDOWNS_(HIGH|MEDIUM|LOW)")

@@ -24,6 +24,7 @@ UNITS = {
     "player_rebounds": "Rebounds",
     "player_assists": "Assists",
     "player_points_rebounds_assists": "Pts & Rebs & Asts",
+    "player_threes": "Threes Made",
     "player_pass_yds": "Passing Yards",
     "player_pass_completions": "Pass Completions",
     "player_pass_attempts": "Pass Attempts",
