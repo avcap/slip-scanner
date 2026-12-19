@@ -224,7 +224,7 @@ def collect_command(
     settings = load_settings()
     config, payouts = CollectorConfig.load(config_path), _payouts(payouts_path)
     fair_books = Strategy.load(strategy_path).fair_books
-    engine = create_engine(settings.database_url)
+    engine = create_engine(settings.database_url, pool_pre_ping=True)
     with _sources(settings, config, config.sources) as sources:
         result = collect(
             engine,
@@ -266,7 +266,7 @@ def compare_command(
     settings = load_settings()
     config, payouts = CollectorConfig.load(config_path), _payouts(payouts_path)
     fair_books = Strategy.load(strategy_path).fair_books
-    engine = create_engine(settings.database_url)
+    engine = create_engine(settings.database_url, pool_pre_ping=True)
     names = [name for name, source in config.sources.items() if credits or source.monthly_credits is None]
     with _sources(settings, config, names) as sources:
         # The sources that ask come first, so that no price gets old while the question is open.
@@ -316,7 +316,7 @@ def watch_command(
     free = [name for name, source in config.sources.items() if source.monthly_credits is None]
     with _sources(settings, config, free) as sources:
         watcher = Watcher(
-            create_engine(settings.database_url),
+            create_engine(settings.database_url, pool_pre_ping=True),
             sources,
             _apps(config),
             config,
@@ -406,7 +406,7 @@ def archive_command(
     settings, config = load_settings(), CollectorConfig.load(config_path)
     if not settings.archive_database_url:
         raise typer.BadParameter("ARCHIVE_DATABASE_URL is not set")
-    live = create_engine(settings.database_url)
+    live = create_engine(settings.database_url, pool_pre_ping=True)
     before = utc_now() - timedelta(days=config.storage.keep_days)
     typer.echo(f"Rows of games that started before {before.astimezone(config.timezone):%b %-d, %-I:%M %p}:")
     try:
@@ -436,7 +436,10 @@ def collect_now_command(
     settings = load_settings()
     with _sources(settings, CollectorConfig.load(config_path), [source_name]) as sources:
         result = collect_now(
-            create_engine(settings.database_url), sources[0], may_spend=_may_spend, clock=utc_now
+            create_engine(settings.database_url, pool_pre_ping=True),
+            sources[0],
+            may_spend=_may_spend,
+            clock=utc_now,
         )
         _print_sources([result])
         _print_usage(sources)
@@ -449,7 +452,7 @@ def collect_boards(config_path: ConfigPath = DEFAULT_CONFIG) -> None:
     """Save what changed on the configured apps now, whatever the schedule says. Free."""
     settings = load_settings()
     apps = _apps(CollectorConfig.load(config_path))
-    boards = pull_boards(create_engine(settings.database_url), apps, clock=utc_now)
+    boards = pull_boards(create_engine(settings.database_url, pool_pre_ping=True), apps, clock=utc_now)
     _print_boards(boards)
     if any(board.error for board in boards):
         raise typer.Exit(1)
@@ -534,7 +537,7 @@ def slip_command(
     if funds not in (None, "cash", "bonus"):
         raise typer.BadParameter("--funds is cash or bonus")
     money = {name: _money(name, value) for name, value in (("balance", balance), ("stake", stake))}
-    engine = create_engine(settings.database_url)
+    engine = create_engine(settings.database_url, pool_pre_ping=True)
     fair = [
         name
         for name, source in config.sources.items()
@@ -660,7 +663,7 @@ def synced_command(
         raise typer.BadParameter(f"watch_minutes in {strategy_path} has no {config.sport}")
     if app_name not in config.apps or app_name not in payouts:
         raise typer.BadParameter(f"{app_name} is not under apps in {config_path} and in {payouts_path}")
-    engine = create_engine(settings.database_url)
+    engine = create_engine(settings.database_url, pool_pre_ping=True)
     fair = [
         name
         for name, source in config.sources.items()
