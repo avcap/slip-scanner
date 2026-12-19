@@ -106,6 +106,10 @@ place or check slips: you do steps 2 to 4.
   is the next piece, not built yet.
 - Every pick the scanner rates goes into the practice log and is graded from ESPN, so it shows over a few hundred
   picks whether the edge is real: `./scripts/picks.sh --command=practice`.
+- Every leg Pinnacle or FanDuel rates at 3% or more before its game is flagged, placed or not, and marked by what
+  the app does next: green when the app moves toward it (its line moves that way, or that side's payout is cut
+  or taken down), red when it moves away, flat when it does not move. `./scripts/moves.sh` shows how often the
+  app followed the flag and how each kind came out. It is marked every night after the grading.
 - A placed slip is settled when its games are graded: every leg hit wins, a missed leg loses. A push or a void is
   left for you to look at in the app.
 

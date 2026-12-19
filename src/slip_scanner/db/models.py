@@ -310,6 +310,46 @@ class PracticePick(Base):
     graded_at: Mapped[Timestamp | None]
 
 
+class LineFlag(Base):
+    """A leg a fair book rated at the minimum value or more before its game, and what the app did afterwards.
+
+    One row for each game, player, stat and side, from the first such rating. It names them in words and
+    links to no other row: the lines and ratings it was made from are moved to the archive after a while.
+    """
+
+    __tablename__ = "line_flag"
+    __table_args__ = (
+        UniqueConstraint("game_id", "player_alias_id", "stat_alias_id", "side", name="uq_line_flag_leg"),
+        CheckConstraint("side IN ('over', 'under')", name="side"),
+        CheckConstraint("mark IN ('green', 'red', 'flat')", name="mark"),
+        CheckConstraint("result IN ('pending', 'won', 'lost', 'push', 'void', 'not_found')", name="result"),
+    )
+
+    id: Mapped[Id]
+    app: Mapped[str]
+    game_id: Mapped[int] = mapped_column(BigInteger)
+    player_alias_id: Mapped[int] = mapped_column(BigInteger)
+    stat_alias_id: Mapped[int] = mapped_column(BigInteger)
+    side: Mapped[str]
+    game: Mapped[str]
+    starts_at: Mapped[Timestamp] = mapped_column(index=True)
+    player: Mapped[str]
+    stat: Mapped[str]
+    # The app's line and that side's payout multiplier when the leg was flagged.
+    line: Mapped[Line]
+    multiplier: Mapped[Multiplier | None]
+    flagged_at: Mapped[Timestamp]
+    # Each fair book's value for the leg at that moment, like 0.05 for 5%. Null when the book had no price.
+    pinnacle_edge: Mapped[float | None]
+    fanduel_edge: Mapped[float | None]
+    # green: the app later moved toward the flagged side. red: away from it. flat: it did not move.
+    mark: Mapped[str]
+    moved_at: Mapped[Timestamp | None]
+    moved_line: Mapped[Line | None]
+    moved_multiplier: Mapped[Multiplier | None]
+    result: Mapped[str] = mapped_column(server_default="pending")
+
+
 class BoardImport(Base):
     """One reading of an app's board, whether or not any line had changed."""
 

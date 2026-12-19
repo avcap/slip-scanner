@@ -43,6 +43,7 @@ from slip_scanner.comparison.run import compare_run, rate_app_lines
 from slip_scanner.config import Settings, load_settings
 from slip_scanner.matching import STATS, game_key, player_key
 from slip_scanner.payouts import Payouts, load_payouts
+from slip_scanner.practice import moves as practice_moves
 from slip_scanner.practice import report as practice_report
 from slip_scanner.practice.espn import Espn
 from slip_scanner.practice.grade import grade
@@ -392,6 +393,18 @@ def practice_command(
     for line in practice_report.describe(
         ratings, picks, minimum=config.comparison.minimum_value, unchecked=unchecked
     ):
+        typer.echo(line)
+
+
+@app.command("moves")
+def moves_command(config_path: ConfigPath = DEFAULT_CONFIG) -> None:
+    """Mark each flagged leg by what the app did afterwards, and show how the flags have held up. Free."""
+    config = CollectorConfig.load(config_path)
+    engine = create_engine(load_settings().database_url, pool_pre_ping=True)
+    practice_moves.track(engine, minimum=config.comparison.minimum_value)
+    with engine.connect() as connection:
+        flags = practice_moves.load(connection)
+    for line in practice_moves.describe(flags, config.timezone):
         typer.echo(line)
 
 
