@@ -72,6 +72,13 @@ class Pick:
     book: str = "pinnacle"
     # How long before the game started it was rated. None when that is not known.
     minutes_before: float | None = None
+    # "synced" when the book was read the moment another book put out a new price.
+    series: str = "normal"
+
+    @property
+    def group(self) -> str:
+        """What its results are counted under: the book, with its in-sync reads kept apart."""
+        return self.book if self.series == "normal" else f"{self.book} {self.series}"
 
     @property
     def taken(self) -> str | None:
@@ -157,6 +164,7 @@ def load_picks(connections: Sequence[Connection], timezone: ZoneInfo) -> list[Pi
             PracticePick.needs,
             PracticePick.result,
             PracticePick.rated_at,
+            PracticePick.series,
             BoardLine.line,
             Source.key.label("app"),
             Sportsbook.key.label("book"),
@@ -189,6 +197,7 @@ def load_picks(connections: Sequence[Connection], timezone: ZoneInfo) -> list[Pi
                 result=row.result,
                 book=row.book,
                 minutes_before=(row.starts_at - row.rated_at).total_seconds() / 60,
+                series=row.series,
             )
     return sorted(picks.values(), key=lambda pick: pick.id)
 
@@ -245,17 +254,17 @@ def _describe_picks(picks: Collection[Pick], minimum: float, unchecked: Set[str]
     counts = Counter(pick.result for pick in picks)
     yield "\nApp picks: " + ", ".join(f"{count} {result}" for result, count in sorted(counts.items()))
     # The side can change while a line is up, so the last one each book rated is the pick.
-    last = {(pick.book, pick.line): pick for pick in picks if pick.result in ("won", "lost")}
+    last = {(pick.group, pick.line): pick for pick in picks if pick.result in ("won", "lost")}
     by_book: dict[str, dict[str, list[Pick]]] = defaultdict(lambda: defaultdict(list))
     for pick in last.values():
-        by_book[pick.book][pick.app].append(pick)
+        by_book[pick.group][pick.app].append(pick)
     if not by_book:
         return
     yield "\nEvery app pick once, as it was last listed. How often they should win, did win, and have to win:"
     yield f"  {'app':>16} {'picks':>6} {'games':>6} {'expected':>9} {'won':>8} {'needed':>7}  could be luck"
     # Each fair book by itself, to show which one's chances come true.
     for book, by_app in sorted(by_book.items(), reverse=True):
-        yield f"  By {SELLERS.get(book, book)}'s fair price:"
+        yield f"  {_group_name(book)}:"
         for app, chosen in sorted(by_app.items()):
             yield _pick_row(app, chosen)
             if good := [pick for pick in chosen if pick.edge is not None and pick.edge >= minimum]:
@@ -263,8 +272,8 @@ def _describe_picks(picks: Collection[Pick], minimum: float, unchecked: Set[str]
     yield "\nEarly against late: the picks by how long before the game they were rated, all apps together."
     yield "A line counts once in each stretch it was rated in, at its last side there."
     for book in sorted(by_book, reverse=True):
-        yield f"  By {SELLERS.get(book, book)}'s fair price:"
-        graded = [pick for pick in picks if pick.book == book and pick.result in ("won", "lost")]
+        yield f"  {_group_name(book)}:"
+        graded = [pick for pick in picks if pick.group == book and pick.result in ("won", "lost")]
         for name in (*(name for _, name in TAKEN), TAKEN_EARLIEST):
             if chosen := list({pick.line: pick for pick in graded if pick.taken == name}.values()):
                 yield _pick_row(name, chosen)
@@ -272,6 +281,12 @@ def _describe_picks(picks: Collection[Pick], minimum: float, unchecked: Set[str]
                     yield _pick_row(f"{minimum:+.0%} or more", good)
     if unsure := sorted(unchecked & {app for by_app in by_book.values() for app in by_app}):
         yield f'  Payouts not checked by you, so "needed" may be wrong: {", ".join(unsure)}'
+
+
+def _group_name(group: str) -> str:
+    book, _, series = group.partition(" ")
+    name = f"By {SELLERS.get(book, book)}'s fair price"
+    return f"{name}, read the moment another book put out a new price" if series else name
 
 
 def _pick_row(name: str, picks: Sequence[Pick]) -> str:

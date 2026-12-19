@@ -2,10 +2,10 @@
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 from types import TracebackType
-from typing import Protocol, Self
+from typing import Protocol, Self, runtime_checkable
 
 
 class ProviderError(Exception):
@@ -73,3 +73,11 @@ class OddsProvider(Protocol):
 
     def props_cost(self, markets: Sequence[str], books: Sequence[str]) -> int:
         """The most credits one `props` call can cost."""
+
+
+@runtime_checkable
+class RefreshedOnAClock(Protocol):
+    """A provider that hands out a stored copy of its prices and says when the next one comes."""
+
+    def next_price_in(self, game_id: str) -> timedelta:
+        """How long until the copy of this game's prices is replaced."""

@@ -4,9 +4,10 @@ The address is undocumented, so it can change without notice. Its answers are ca
 a price can be that old: `updated_at` says when Pinnacle last refreshed it.
 """
 
+import re
 import time
 from collections.abc import Callable, Mapping, Sequence
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 from email.utils import parsedate_to_datetime
 from types import TracebackType
@@ -87,6 +88,10 @@ class Pinnacle:
     def props_cost(self, markets: Sequence[str], books: Sequence[str]) -> int:
         return 0
 
+    def next_price_in(self, game_id: str) -> timedelta:
+        """How long until Pinnacle replaces the copy of this game's prices that it hands out."""
+        return self._site.read(f"matchups/{game_id}/markets/related/straight", {}, _time_left)
+
 
 class _Prop:
     """A player and stat, with the side each price belongs to."""
@@ -131,6 +136,14 @@ def _parse_props(response: httpx.Response, markets: Sequence[str]) -> dict[int, 
         and item["units"] in wanted
         and not item["isLive"]
     }
+
+
+def _time_left(response: httpx.Response) -> timedelta:
+    """The answer says how long a copy is kept, and how long this one has been."""
+    kept = re.search(r"max-age=(\d+)", response.headers["Cache-Control"])
+    if kept is None:
+        raise ValueError("no max-age")
+    return timedelta(seconds=max(int(kept[1]) - int(response.headers.get("Age", "0")), 0))
 
 
 def _parse_prices(response: httpx.Response, props: Mapping[int, _Prop]) -> list[PropQuote]:

@@ -140,6 +140,8 @@ def _log_pick(connection: Connection, pick: AppPick) -> int:
         "fair_snapshot_id": item.fair.snapshot_id,
         "fair_captured_at": item.fair.snapshot_at,
         "side": pick.side,
+        # A slip is checked from an ordinary read, never from one in sync with another book.
+        "series": "normal",
     }
     index = SIDES.index(pick.side)
     connection.execute(

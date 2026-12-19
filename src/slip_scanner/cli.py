@@ -25,13 +25,14 @@ from slip_scanner.collector.collect import (
     check_budget,
     collect,
     collect_now,
+    run_pull,
     utc_now,
 )
 from slip_scanner.collector.config import CollectorConfig
 from slip_scanner.collector.fanduel import FanDuel
 from slip_scanner.collector.pinnacle import Pinnacle
 from slip_scanner.collector.prizepicks import PrizePicks
-from slip_scanner.collector.provider import OddsProvider, ProviderError
+from slip_scanner.collector.provider import OddsProvider, ProviderError, RefreshedOnAClock, ScheduledGame
 from slip_scanner.collector.sleeper import Sleeper
 from slip_scanner.collector.the_odds_api import TheOddsApi
 from slip_scanner.collector.underdog import Underdog
@@ -84,6 +85,9 @@ READ_EVERY_SECONDS = 120
 READS_WHILE_WAITING = 10
 # 60, except in tests.
 WATCH_SECONDS_PER_MINUTE = 60
+# `synced` reads a game this long after its new price is due, so the new one is there.
+SYNCED_MARGIN_SECONDS = 2
+SYNCED_PULL = "synced"
 
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_enable=False)
 
@@ -629,6 +633,139 @@ def slip_command(
                     )
                 typer.echo(f"Saved as placed slip {slip_id}. `slip-scanner grade` grades it after the games.")
     if failed or not check.passed:
+        raise typer.Exit(1)
+
+
+@app.command("synced")
+def synced_command(
+    config_path: ConfigPath = DEFAULT_CONFIG,
+    payouts_path: PayoutsPath = DEFAULT_PAYOUTS,
+    strategy_path: StrategyPath = DEFAULT_STRATEGY,
+    app_name: Annotated[str, typer.Option("--app", help="The pick'em app.")] = "underdog",
+) -> None:
+    """Read the fair books at the same moment, through the last stretch before the games. Free.
+
+    Pinnacle hands out a stored copy of each game's prices and replaces it every 15 minutes or so. This waits
+    for each game's new copy, reads it, and reads the other fair books and the app right then. Those books'
+    ratings go to the practice log as a series of their own, next to their ordinary ones. It lists the legs
+    that pass but numbers none: a slip is listed and checked with `slip`, as always. Places nothing.
+    """
+    settings = load_settings()
+    config, payouts = CollectorConfig.load(config_path), _payouts(payouts_path)
+    strategy = Strategy.load(strategy_path)
+    rules = Rules.of(strategy, minimum_edge=config.comparison.minimum_value)
+    if config.sport not in strategy.watch_minutes:
+        raise typer.BadParameter(f"watch_minutes in {strategy_path} has no {config.sport}")
+    if app_name not in config.apps or app_name not in payouts:
+        raise typer.BadParameter(f"{app_name} is not under apps in {config_path} and in {payouts_path}")
+    engine = create_engine(settings.database_url)
+    fair = [
+        name
+        for name, source in config.sources.items()
+        if source.monthly_credits is None and set(rules.fair_books) & set(source.books)
+    ]
+    zone = config.timezone
+    with _sources(settings, config, fair) as sources:
+        timed = [source for source in sources if isinstance(source.provider, RefreshedOnAClock)]
+        if len(timed) != 1:
+            raise typer.BadParameter(f"{config_path} needs one fair book that says when its next price comes")
+        [leader] = timed
+        clock = leader.provider
+        assert isinstance(clock, RefreshedOnAClock)
+        followers = [source for source in sources if source is not leader]
+        synced_books = {book for source in followers for book in source.config.books}
+        lead = comparison_text.seller(leader.provider.key)
+
+        def key(game: ScheduledGame) -> object:
+            return game_key(game.home_team, game.away_team, game.starts_at, zone)
+
+        def listed(source: OddsSource) -> list[ScheduledGame]:
+            now = utc_now()
+            games = source.provider.games(now, now + ONE_DAY)
+            return [game for game in games if game.starts_at > now]
+
+        minutes = strategy.watch_minutes[config.sport]
+        until = utc_now() + timedelta(minutes=minutes)
+        typer.echo(
+            f"Reading in sync with {lead} for {minutes} minutes, until {until.astimezone(zone):%-I:%M %p}."
+        )
+        due: dict[object, datetime] = {}
+        # A game is not read again within a minute, even if its copy was not replaced when it was due.
+        earliest: dict[object, datetime] = {}
+        failed, reads = False, 0
+        while True:
+            try:
+                games = {key(game): game for game in listed(leader)}
+                for name, game in games.items():
+                    if name not in due:
+                        next_price = utc_now() + clock.next_price_in(game.external_id)
+                        due[name] = max(next_price, earliest.get(name, next_price))
+                theirs = [(source, {key(game): game for game in listed(source)}) for source in followers]
+            except ProviderError as error:
+                typer.echo(f"Stopped: a book could not be read: {error}", err=True)
+                raise typer.Exit(1) from None
+            # A price that comes after the game has started is of no use.
+            due = {name: when for name, when in due.items() if name in games and when < games[name].starts_at}
+            if not due:
+                typer.echo(f"{lead} has no new price coming before a game in the next 24 hours starts.")
+                break
+            name, when = min(due.items(), key=lambda item: item[1])
+            if when > until:
+                break
+            del due[name]
+            game = games[name]
+            wait = max((when - utc_now()).total_seconds(), 0) + SYNCED_MARGIN_SECONDS
+            time.sleep(wait)
+            earliest[name] = utc_now() + timedelta(minutes=1)
+            pulls = [(leader, run_pull(engine, leader, SYNCED_PULL, [game], utc_now))]
+            if pulls[0][1].prices:
+                pulls += [
+                    (source, run_pull(engine, source, SYNCED_PULL, [listed_games[name]], utc_now))
+                    for source, listed_games in theirs
+                    if name in listed_games
+                ]
+            results = [SourceResult(source.provider.key, pulls=[pull]) for source, pull in pulls]
+            boards = pull_boards(engine, [APPS[app_name](config.sport)], clock=utc_now)
+            failed = failed or any(result.failed for result in results) or any(b.error for b in boards)
+            for result in results:
+                for error_text in result.pulls[0].errors:
+                    typer.echo(f"  {error_text}", err=True)
+            for board in boards:
+                if board.error:
+                    typer.echo(f"{board.app}: {board.error}", err=True)
+            rated = rate_app_lines(
+                engine,
+                config,
+                payouts,
+                results,
+                boards,
+                rules.fair_books,
+                until=utc_now() + ONE_DAY,
+                synced_books=synced_books,
+            )
+            reads += 1
+            times = []
+            for source, pull in pulls:
+                seller = comparison_text.seller(source.provider.key)
+                if not pull.prices:
+                    times.append(f"{seller} has no prices")
+                    continue
+                stamps = [price.quote.updated_at for price in pull.prices if price.quote.updated_at]
+                made = max(stamps) if stamps else pull.prices[0].read_at
+                verb = "price made" if stamps else "read"
+                times.append(f"{seller} {verb} {made.astimezone(zone):%-I:%M:%S %p}")
+            typer.echo(
+                f"{utc_now().astimezone(zone):%-I:%M:%S %p}  {game.away_team} at {game.home_team}: "
+                f"{'; '.join(times)}. {rated.logged} new ratings saved."
+            )
+            chances = {
+                book: [item for item in items if item.line.source == app_name]
+                for book, items in rated.by_book.items()
+            }
+            for line in slip_text.synced_legs(_worth_legs(chances, rules, payouts), zone):
+                typer.echo(line)
+        typer.echo(f"\nSTOPPED after {minutes} minutes: {reads} reads in sync with {lead}.")
+    if failed:
         raise typer.Exit(1)
 
 

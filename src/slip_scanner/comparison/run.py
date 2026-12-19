@@ -1,6 +1,6 @@
 """Rate the bets of one run, look again at the ones worth flagging, and log every rating and app pick."""
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 
@@ -130,10 +130,13 @@ def rate_app_lines(
     fair_books: Sequence[str],
     *,
     until: datetime | None = None,
+    synced_books: Collection[str] = (),
 ) -> "AppLineRatings":
     """The app lines that were just read, by each of these books' fair prices by itself.
 
     Each book's better side of each line goes to the practice log as an app pick, which keeps the book.
+    `synced_books` were read the moment another book put out a new price: their picks are a series of
+    their own.
     """
     prices = book_prices(results)
     lines = app_prices(boards, until)
@@ -144,8 +147,9 @@ def rate_app_lines(
             own, lines, sport=config.sport, fair_book=book, timezone=config.timezone
         ).app_chances
     with engine.begin() as connection:
-        for chances in rated.by_book.values():
-            rated.logged += store.log_picks(connection, app_picks(chances, payouts))
+        for book, chances in rated.by_book.items():
+            series = "synced" if book in synced_books else "normal"
+            rated.logged += store.log_picks(connection, app_picks(chances, payouts), series=series)
     return rated
 
 

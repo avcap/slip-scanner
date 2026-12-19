@@ -261,7 +261,12 @@ class PracticePick(Base):
     __tablename__ = "practice_pick"
     __table_args__ = (
         UniqueConstraint(
-            "board_line_id", "fair_snapshot_id", "fair_captured_at", "side", name="uq_practice_pick_line_side"
+            "board_line_id",
+            "fair_snapshot_id",
+            "fair_captured_at",
+            "side",
+            "series",
+            name="uq_practice_pick_line_side",
         ),
         Index("ix_practice_pick_fair_snapshot", "fair_snapshot_id", "fair_captured_at"),
         ForeignKeyConstraint(
@@ -273,6 +278,7 @@ class PracticePick(Base):
         CheckConstraint("fair_multiplicative > 0 AND fair_multiplicative < 1", name="fair_multiplicative"),
         CheckConstraint("fair_power > 0 AND fair_power < 1", name="fair_power"),
         CheckConstraint("needs > 0", name="needs"),
+        CheckConstraint("series IN ('normal', 'synced')", name="series"),
         CheckConstraint(
             "result IN ('pending', 'won', 'lost', 'push', 'void', 'not_found')",
             name="result",
@@ -285,6 +291,9 @@ class PracticePick(Base):
 
     id: Mapped[Id]
     rated_at: Mapped[Timestamp] = mapped_column(server_default=func.now())
+    # "synced" when the fair book was read the moment another book put out a new price, so the two prices
+    # are from the same moment. Such ratings are kept apart from the book's ordinary ones.
+    series: Mapped[str] = mapped_column(server_default="normal")
     board_line_id: Mapped[int] = mapped_column(ForeignKey("board_line.id"))
     fair_snapshot_id: Mapped[int] = mapped_column(BigInteger)
     fair_captured_at: Mapped[Timestamp]

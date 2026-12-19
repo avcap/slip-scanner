@@ -48,6 +48,14 @@ def leg_list(
         )
 
 
+def synced_legs(legs: Sequence[Leg], timezone: ZoneInfo) -> Iterator[str]:
+    """The legs of one in-sync read that pass. Not numbered: a slip is checked from the ordinary list."""
+    passing = [leg for leg in legs if leg.passed]
+    yield f"  Legs that pass now: {len(passing)}"
+    for leg in passing:
+        yield f"    {_leg(leg, timezone)}"
+
+
 def verdict(check: SlipCheck, *, rules: Rules, timezone: ZoneInfo) -> Iterator[str]:
     if check.passed:
         yield f"OK TO PLACE: worth {check.edge:+.1%} at {check.payout:g}x, chance {check.chance:.1%}."

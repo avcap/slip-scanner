@@ -36,13 +36,14 @@ def log_ratings(connection: Connection, bets: Iterable[RatedBet], *, minimum_val
     return len(added.all())
 
 
-def log_picks(connection: Connection, picks: Iterable[AppPick]) -> int:
+def log_picks(connection: Connection, picks: Iterable[AppPick], *, series: str = "normal") -> int:
     """Add these app picks to the practice log, and return how many were new.
 
-    A pick whose line, multiplier and fair price are all the same as before is not added again.
+    A pick whose line, multiplier and fair price are all the same as before in its series is not added again.
     """
     rows = [
         {
+            "series": series,
             "board_line_id": pick.item.line.row_id,
             "fair_snapshot_id": pick.item.fair.snapshot_id,
             "fair_captured_at": pick.item.fair.snapshot_at,

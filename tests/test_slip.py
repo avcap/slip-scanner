@@ -83,6 +83,13 @@ class Site:
         return []
 
 
+class TimedSite(Site):
+    """Pinnacle: it says when the next copy of a game's prices comes."""
+
+    def next_price_in(self, game_id):
+        return timedelta(minutes=15)
+
+
 @pytest.fixture
 def run(clean_engine, monkeypatch, tmp_path):
     monkeypatch.setenv("DATABASE_URL", clean_engine.url.render_as_string(hide_password=False))
@@ -93,11 +100,22 @@ def run(clean_engine, monkeypatch, tmp_path):
     monkeypatch.setattr(cli, "time", SimpleNamespace(sleep=slept.append))
 
     def run(
-        command, *options, now=BEFORE, quotes=(*GOOD, *FLIP), fanduel=(), lines=LINES, box=(), updated_at=None
+        command,
+        *options,
+        now=BEFORE,
+        quotes=(*GOOD, *FLIP),
+        fanduel=(),
+        lines=LINES,
+        box=(),
+        updated_at=None,
+        ticking=False,
     ):
-        """`updated_at` is the time of Pinnacle's prices. FanDuel's are as old as the read."""
+        """`updated_at` is the time of Pinnacle's prices. FanDuel's are as old as the read.
+
+        `ticking` moves the clock on by every wait.
+        """
         books = {
-            "pinnacle": Site("pinnacle", quotes=quotes, updated_at=updated_at),
+            "pinnacle": TimedSite("pinnacle", quotes=quotes, updated_at=updated_at),
             "fanduel": Site("fanduel", quotes=fanduel),
         }
         for key, book in books.items():
@@ -109,7 +127,9 @@ def run(clean_engine, monkeypatch, tmp_path):
             cli, "APPS", {key: lambda sport, key=key: Site(key, lines=lines) for key in cli.APPS}
         )
         monkeypatch.setattr(cli, "Espn", lambda sport: Site("espn", box=box))
-        monkeypatch.setattr(cli, "utc_now", lambda: now)
+        start = len(slept)
+        waited = (lambda: timedelta(seconds=sum(slept[start:]))) if ticking else timedelta
+        monkeypatch.setattr(cli, "utc_now", lambda: now + waited())
         return CliRunner().invoke(cli.app, [command, *options, "--config", str(CONFIG_FILE)])
 
     run.slept = slept
@@ -459,3 +479,47 @@ def test_keep_watching_does_not_check_a_slip(run):
     # The message is in a box as wide as the terminal, and an option's name can be in colour.
     message = " ".join(result.output.replace("│", " ").split())
     assert (result.exit_code, "only lists legs" in message) == (2, True)
+
+
+def test_synced_reads_fanduel_the_moment_pinnacle_puts_out_a_new_price(run, clean_engine):
+    early = TIP - timedelta(hours=2)
+    # The ordinary scan first: the in-sync ratings are kept even though the prices are the same.
+    assert run("slip", now=early, fanduel=FANDUEL_GOOD).exit_code == 0
+    result = run("synced", now=early, fanduel=FANDUEL_GOOD, ticking=True)
+    assert result.exit_code == 0, result.output
+    assert "Reading in sync with Pinnacle for 60 minutes, until " in result.output
+    # A new price every 15 minutes, read 2 seconds after it is due: 3 of them fit in the hour.
+    assert run.slept == [902, 902, 902]
+    assert result.output.count("Washington Wizards at Boston Celtics: Pinnacle read ") == 3
+    assert result.output.count("; FanDuel read ") == 3
+    assert result.output.count("  Legs that pass now: 2") == 3
+    assert "Baylor Scheierman OVER 9.5 points: passed by Pinnacle and FanDuel" in result.output
+    assert result.output.endswith("STOPPED after 60 minutes: 3 reads in sync with Pinnacle.\n")
+    with Session(clean_engine) as session:
+        rows = session.execute(
+            select(Sportsbook.key, PracticePick.series, PracticePick.fair_priced_at)
+            .join(PropSnapshot, fair_price())
+            .join(Sportsbook, Sportsbook.id == PropSnapshot.sportsbook_id)
+        ).all()
+    series = {(book, kind) for book, kind, _ in rows}
+    assert series == {("pinnacle", "normal"), ("fanduel", "normal"), ("fanduel", "synced")}
+    # FanDuel's in-sync ratings carry the time of the in-sync read, not of the ordinary scan before it.
+    assert {at for book, kind, at in rows if kind == "synced"} == {early + timedelta(seconds=902)}
+    # The numbered list of the ordinary scan is untouched, so a slip is still checked by its numbers.
+    assert run("slip", "--legs", "1,2", *SLIP, now=early, fanduel=FANDUEL_GOOD).exit_code == 0
+    box = [
+        ("Baylor Scheierman", {"player_points": 12}),
+        ("Jaylen Brown", {"player_points": 30, "player_rebounds": 3}),
+    ]
+    assert run("grade", now=AFTER, box=box).exit_code == 0
+    report = run("practice").output
+    assert "By FanDuel's fair price:" in report
+    assert "By FanDuel's fair price, read the moment another book put out a new price:" in report
+
+
+def test_synced_stops_when_no_game_is_left(run):
+    result = run("synced", fanduel=FANDUEL_GOOD, ticking=True)
+    assert result.exit_code == 0, result.output
+    # The game starts 30 minutes after the first look: one read at 15 minutes, and none after tip-off.
+    assert run.slept == [902]
+    assert "Pinnacle has no new price coming before a game in the next 24 hours starts." in result.output
