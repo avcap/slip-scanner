@@ -85,8 +85,12 @@ READ_EVERY_SECONDS = 120
 READS_WHILE_WAITING = 10
 # 60, except in tests.
 WATCH_SECONDS_PER_MINUTE = 60
-# `synced` reads a game this long after its new price is due, so the new one is there.
-SYNCED_MARGIN_SECONDS = 2
+# `synced` reads a game this long after its stored price runs out. Pinnacle refuses a read in the first
+# seconds after that, until its own website has fetched the new price: 2 to 8 seconds, measured 2026-12-19.
+SYNCED_MARGIN_SECONDS = 10
+# When the new price is not there yet, or a list of games could not be read, try again after this long.
+SYNCED_RETRY_SECONDS = 15
+SYNCED_LIST_TRIES = 4
 SYNCED_PULL = "synced"
 
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_enable=False)
@@ -689,21 +693,35 @@ def synced_command(
         typer.echo(
             f"Reading in sync with {lead} for {minutes} minutes, until {until.astimezone(zone):%-I:%M %p}."
         )
+        limit = timedelta(seconds=strategy.synced_within_seconds)
         due: dict[object, datetime] = {}
-        # A game is not read again within a minute, even if its copy was not replaced when it was due.
-        earliest: dict[object, datetime] = {}
-        failed, reads = False, 0
+        # How many times in a row a game's new price was not there when it was due.
+        misses: dict[object, int] = {}
+        failed, reads, unlisted = False, 0, 0
         while True:
             try:
                 games = {key(game): game for game in listed(leader)}
-                for name, game in games.items():
-                    if name not in due:
-                        next_price = utc_now() + clock.next_price_in(game.external_id)
-                        due[name] = max(next_price, earliest.get(name, next_price))
                 theirs = [(source, {key(game): game for game in listed(source)}) for source in followers]
             except ProviderError as error:
-                typer.echo(f"Stopped: a book could not be read: {error}", err=True)
-                raise typer.Exit(1) from None
+                unlisted += 1
+                if unlisted > SYNCED_LIST_TRIES or utc_now() > until:
+                    typer.echo(f"Stopped: a book's games could not be listed: {error}", err=True)
+                    raise typer.Exit(1) from None
+                time.sleep(SYNCED_RETRY_SECONDS)
+                continue
+            unlisted = 0
+            for name, game in games.items():
+                if name in due:
+                    continue
+                # After a miss, wait longer each time: 15 seconds, 30, 60, then 5 minutes.
+                missed = misses.get(name, 0)
+                pause = min(SYNCED_RETRY_SECONDS * 2 ** (missed - 1), 300) if missed else 0
+                try:
+                    left = clock.next_price_in(game.external_id) + timedelta(seconds=SYNCED_MARGIN_SECONDS)
+                except ProviderError:
+                    # The copy has just run out, and the new one is not there yet.
+                    left = timedelta(seconds=SYNCED_RETRY_SECONDS)
+                due[name] = utc_now() + max(left, timedelta(seconds=pause))
             # A price that comes after the game has started is of no use.
             due = {name: when for name, when in due.items() if name in games and when < games[name].starts_at}
             if not due:
@@ -714,16 +732,26 @@ def synced_command(
                 break
             del due[name]
             game = games[name]
-            wait = max((when - utc_now()).total_seconds(), 0) + SYNCED_MARGIN_SECONDS
-            time.sleep(wait)
-            earliest[name] = utc_now() + timedelta(minutes=1)
-            pulls = [(leader, run_pull(engine, leader, SYNCED_PULL, [game], utc_now))]
-            if pulls[0][1].prices:
-                pulls += [
-                    (source, run_pull(engine, source, SYNCED_PULL, [listed_games[name]], utc_now))
-                    for source, listed_games in theirs
-                    if name in listed_games
-                ]
+            time.sleep(max((when - utc_now()).total_seconds(), 0))
+            teams = f"{game.away_team} at {game.home_team}"
+            pull = run_pull(engine, leader, SYNCED_PULL, [game], utc_now)
+            stamps = [price.quote.updated_at or price.read_at for price in pull.prices]
+            said = f"{utc_now().astimezone(zone):%-I:%M:%S %p}  {teams}: "
+            if not stamps or utc_now() - max(stamps) > limit:
+                misses[name] = misses.get(name, 0) + 1
+                why = "; ".join(pull.errors) or (
+                    f"its price was made {max(stamps).astimezone(zone):%-I:%M:%S %p}"
+                    if stamps
+                    else "no prices"
+                )
+                typer.echo(f"{said}{lead} had no new price yet ({why}). Not counted as in sync.")
+                continue
+            misses.pop(name, None)
+            pulls = [(leader, pull)] + [
+                (source, run_pull(engine, source, SYNCED_PULL, [listed_games[name]], utc_now))
+                for source, listed_games in theirs
+                if name in listed_games
+            ]
             results = [SourceResult(source.provider.key, pulls=[pull]) for source, pull in pulls]
             boards = pull_boards(engine, [APPS[app_name](config.sport)], clock=utc_now)
             failed = failed or any(result.failed for result in results) or any(b.error for b in boards)
@@ -744,20 +772,16 @@ def synced_command(
                 synced_books=synced_books,
             )
             reads += 1
-            times = []
-            for source, pull in pulls:
+            times = [f"{lead} price made {max(stamps).astimezone(zone):%-I:%M:%S %p}"]
+            for source, theirs_pull in pulls[1:]:
                 seller = comparison_text.seller(source.provider.key)
-                if not pull.prices:
+                if theirs_pull.prices:
+                    times.append(
+                        f"{seller} read {theirs_pull.prices[0].read_at.astimezone(zone):%-I:%M:%S %p}"
+                    )
+                else:
                     times.append(f"{seller} has no prices")
-                    continue
-                stamps = [price.quote.updated_at for price in pull.prices if price.quote.updated_at]
-                made = max(stamps) if stamps else pull.prices[0].read_at
-                verb = "price made" if stamps else "read"
-                times.append(f"{seller} {verb} {made.astimezone(zone):%-I:%M:%S %p}")
-            typer.echo(
-                f"{utc_now().astimezone(zone):%-I:%M:%S %p}  {game.away_team} at {game.home_team}: "
-                f"{'; '.join(times)}. {rated.logged} new ratings saved."
-            )
+            typer.echo(f"{said}{'; '.join(times)}. {rated.logged} new ratings saved.")
             chances = {
                 book: [item for item in items if item.line.source == app_name]
                 for book, items in rated.by_book.items()

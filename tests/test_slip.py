@@ -12,7 +12,7 @@ from typer.testing import CliRunner
 
 from slip_scanner import cli
 from slip_scanner.collector.board import AppLine
-from slip_scanner.collector.provider import PropQuote, ScheduledGame
+from slip_scanner.collector.provider import PropQuote, ProviderError, ScheduledGame
 from slip_scanner.comparison.compare import AppPrice, BookPrice, Game, compare
 from slip_scanner.db.models import PracticePick, PropSnapshot, Slip, SlipLeg, Sportsbook
 from slip_scanner.payouts import AppPayouts, Entry
@@ -488,9 +488,9 @@ def test_synced_reads_fanduel_the_moment_pinnacle_puts_out_a_new_price(run, clea
     result = run("synced", now=early, fanduel=FANDUEL_GOOD, ticking=True)
     assert result.exit_code == 0, result.output
     assert "Reading in sync with Pinnacle for 60 minutes, until " in result.output
-    # A new price every 15 minutes, read 2 seconds after it is due: 3 of them fit in the hour.
-    assert run.slept == [902, 902, 902]
-    assert result.output.count("Washington Wizards at Boston Celtics: Pinnacle read ") == 3
+    # A new price every 15 minutes, read 10 seconds after it is due: 3 of them fit in the hour.
+    assert run.slept == [910, 910, 910]
+    assert result.output.count("Washington Wizards at Boston Celtics: Pinnacle price made ") == 3
     assert result.output.count("; FanDuel read ") == 3
     assert result.output.count("  Legs that pass now: 2") == 3
     assert "Baylor Scheierman OVER 9.5 points: passed by Pinnacle and FanDuel" in result.output
@@ -504,7 +504,7 @@ def test_synced_reads_fanduel_the_moment_pinnacle_puts_out_a_new_price(run, clea
     series = {(book, kind) for book, kind, _ in rows}
     assert series == {("pinnacle", "normal"), ("fanduel", "normal"), ("fanduel", "synced")}
     # FanDuel's in-sync ratings carry the time of the in-sync read, not of the ordinary scan before it.
-    assert {at for book, kind, at in rows if kind == "synced"} == {early + timedelta(seconds=902)}
+    assert {at for book, kind, at in rows if kind == "synced"} == {early + timedelta(seconds=910)}
     # The numbered list of the ordinary scan is untouched, so a slip is still checked by its numbers.
     assert run("slip", "--legs", "1,2", *SLIP, now=early, fanduel=FANDUEL_GOOD).exit_code == 0
     box = [
@@ -521,5 +521,39 @@ def test_synced_stops_when_no_game_is_left(run):
     result = run("synced", fanduel=FANDUEL_GOOD, ticking=True)
     assert result.exit_code == 0, result.output
     # The game starts 30 minutes after the first look: one read at 15 minutes, and none after tip-off.
-    assert run.slept == [902]
+    assert run.slept == [910]
     assert "Pinnacle has no new price coming before a game in the next 24 hours starts." in result.output
+
+
+def test_synced_does_not_count_a_read_when_pinnacles_price_is_not_new(run, clean_engine, monkeypatch):
+    early = TIP - timedelta(hours=2)
+    refused = iter([True])
+    original = Site.props
+
+    def props(self, game_id, markets, books):
+        if self.key == "pinnacle":
+            # Refused once, right after the stored price ran out; after that an old price, then new ones.
+            if next(refused, False):
+                raise ProviderError("HTTP 401", fatal=True)
+            self.updated_at = early if len(run.slept) < 3 else cli.utc_now()
+        return original(self, game_id, markets, books)
+
+    monkeypatch.setattr(Site, "props", props)
+    result = run("synced", now=early, fanduel=FANDUEL_GOOD, ticking=True)
+    assert result.exit_code == 0, result.output
+    assert "Pinnacle had no new price yet (Washington Wizards at Boston Celtics: HTTP 401)" in result.output
+    assert "Pinnacle had no new price yet (its price was made " in result.output
+    assert result.output.count("Not counted as in sync.") == 2
+    # After each miss it waits longer before looking again: at least 15 seconds, then 30.
+    assert run.slept[:3] == [910, 910, 910]
+    assert "reads in sync with Pinnacle." in result.output
+    with Session(clean_engine) as session:
+        rows = session.execute(
+            select(PracticePick.series, PracticePick.fair_priced_at)
+            .join(PropSnapshot, fair_price())
+            .join(Sportsbook, Sportsbook.id == PropSnapshot.sportsbook_id)
+            .where(Sportsbook.key == "fanduel")
+        ).all()
+    # FanDuel was only rated on the reads where Pinnacle's price was new.
+    assert rows and {kind for kind, _ in rows} == {"synced"}
+    assert min(at for _, at in rows) == early + timedelta(seconds=2730)

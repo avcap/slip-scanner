@@ -35,6 +35,7 @@ class Strategy(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     max_price_age_minutes: int = Field(ge=1)
+    synced_within_seconds: int = Field(ge=1)
     kelly_fraction: float = Field(gt=0, le=1)
     max_stake_share: float = Field(gt=0, le=1)
     max_stake: Decimal = Field(gt=0)

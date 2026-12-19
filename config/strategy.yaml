@@ -21,6 +21,10 @@ watch_stops_at_legs: 2
 # A fair book's price counts only when it is at most this old. Approved for alerts on 2026-12-17.
 max_price_age_minutes: 5
 
+# `synced` counts another book's read as in sync with Pinnacle only when Pinnacle's price was made at most
+# this many seconds before. WAITING FOR THE FOUNDER'S YES: proposed 2026-12-19, not approved yet.
+synced_within_seconds: 60
+
 # Stakes: a quarter of the Kelly stake, and never more than 2% of the app balance. From the plan.
 kelly_fraction: 0.25
 max_stake_share: 0.02
