@@ -22,7 +22,7 @@ watch_stops_at_legs: 2
 max_price_age_minutes: 5
 
 # `synced` counts another book's read as in sync with Pinnacle only when Pinnacle's price was made at most
-# this many seconds before. WAITING FOR THE FOUNDER'S YES: proposed 2026-12-19, not approved yet.
+# this many seconds before. Founder, 2026-12-19.
 synced_within_seconds: 60
 
 # Stakes: a quarter of the Kelly stake, and never more than 2% of the app balance. From the plan.
