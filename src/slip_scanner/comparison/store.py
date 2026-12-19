@@ -46,6 +46,7 @@ def log_picks(connection: Connection, picks: Iterable[AppPick]) -> int:
             "board_line_id": pick.item.line.row_id,
             "fair_snapshot_id": pick.item.fair.snapshot_id,
             "fair_captured_at": pick.item.fair.snapshot_at,
+            "fair_priced_at": pick.item.fair.priced_at,
             "side": pick.side,
             "fair_multiplicative": pick.item.multiplicative[SIDES.index(pick.side)],
             "fair_power": pick.item.power[SIDES.index(pick.side)],

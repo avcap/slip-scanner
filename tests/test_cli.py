@@ -140,6 +140,8 @@ def test_from_the_prices_to_the_graded_report(run, clean_engine):
     assert '"needed" may be wrong: prizepicks, sleeper, underdog' in report.output
     with Session(clean_engine) as session:
         picks = session.scalars(select(PracticePick)).all()
+        # Neither book sent a stamp here, so each price is as old as its read.
+        assert {pick.fair_priced_at for pick in picks} == {BEFORE}
         assert {(pick.side, pick.result, pick.actual_value) for pick in picks} == {
             ("under", "lost", 14),
             ("over", "won", 14),

@@ -146,6 +146,7 @@ def _log_pick(connection: Connection, pick: AppPick) -> int:
         insert(PracticePick)
         .values(
             **key,
+            fair_priced_at=item.fair.priced_at,
             fair_multiplicative=item.multiplicative[index],
             fair_power=item.power[index],
             needs=pick.needs,

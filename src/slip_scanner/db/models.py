@@ -288,6 +288,9 @@ class PracticePick(Base):
     board_line_id: Mapped[int] = mapped_column(ForeignKey("board_line.id"))
     fair_snapshot_id: Mapped[int] = mapped_column(BigInteger)
     fair_captured_at: Mapped[Timestamp]
+    # When the fair book made that price, as of this rating: its own stamp, or when it was read for a book
+    # that sends none. `rated_at` minus this is how old the price was. Null for rows from before 0008.
+    fair_priced_at: Mapped[Timestamp | None]
     side: Mapped[str]
     fair_multiplicative: Mapped[float]
     fair_power: Mapped[float]

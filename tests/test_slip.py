@@ -14,9 +14,10 @@ from slip_scanner import cli
 from slip_scanner.collector.board import AppLine
 from slip_scanner.collector.provider import PropQuote, ScheduledGame
 from slip_scanner.comparison.compare import AppPrice, BookPrice, Game, compare
-from slip_scanner.db.models import Slip, SlipLeg
+from slip_scanner.db.models import PracticePick, PropSnapshot, Slip, SlipLeg, Sportsbook
 from slip_scanner.payouts import AppPayouts, Entry
 from slip_scanner.practice.espn import GameResult, GameState, PlayerResult
+from slip_scanner.practice.grade import fair_price
 from slip_scanner.slips import Rules, Strategy, best_slips, check_leg, check_slip, pick_for, stake_limit
 
 CONFIG_FILE = Path(__file__).parents[1] / "config" / "collector.yaml"
@@ -332,6 +333,15 @@ def test_a_fresh_fanduel_price_passes_a_leg_when_pinnacles_is_too_old(run, clean
     # The slip's chance is FanDuel's, the book that passed the legs: 55.6% twice.
     assert "OK TO PLACE: worth +8.3% at 3.5x, chance 31.0%." in placed.output
     assert "  Leg 1: Baylor Scheierman OVER 9.5 points: passed by FanDuel. Pinnacle +7.5%" in placed.output
+    # Each rating keeps when its book made the price: Pinnacle's own stamp, and FanDuel's read.
+    with Session(clean_engine) as session:
+        priced = session.execute(
+            select(Sportsbook.key, PracticePick.fair_priced_at)
+            .join(PropSnapshot, fair_price())
+            .join(Sportsbook, Sportsbook.id == PropSnapshot.sportsbook_id)
+            .distinct()
+        ).all()
+    assert sorted(priced) == [("fanduel", BEFORE), ("pinnacle", BEFORE - timedelta(minutes=9))]
     box = [
         ("Baylor Scheierman", {"player_points": 12}),
         ("Jaylen Brown", {"player_points": 30, "player_rebounds": 3}),
