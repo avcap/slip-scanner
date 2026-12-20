@@ -1,5 +1,11 @@
 # slip-scanner
 
+> **Since 2026-12-20** prices come from The Odds API, which costs credits: six books in one read (Pinnacle,
+> BetRivers, BetMGM, Bovada, Hard Rock, BetOnline), about 10 credits per game. Pinnacle's and FanDuel's own free
+> sites are no longer read, and the commands that read every few minutes (`--watch`, `--keep-watching`, `--wait`,
+> `synced`) are turned off. Each game is logged twice: about an hour before it starts (90 minutes for the NFL) and
+> in its last 5 minutes. RUNBOOK.md is up to date; the parts below that call a read free describe the old sources.
+
 Finds positive-expected-value slips on DFS pick'em apps (Underdog, Sleeper, PrizePicks) and logs the
 results, to measure whether the edge is real.
 

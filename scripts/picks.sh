@@ -1,12 +1,13 @@
 #!/bin/bash
-# Reads the prices of every game and lists the best picks, over or under, with their edge. Free. Sets itself up the
-# first time.
+# Reads the prices of every game and lists the best picks, over or under, with their edge. Sets itself up the
+# first time. Every source now costs credits (founder, 2026-12-20), so it reads only with --draftkings, which
+# says the cost and asks first.
 #   --nfl         NFL instead of NBA
 #   --today       only games in the next 24 hours. Faster: every NFL game of a week takes about 3 minutes.
-#   --draftkings  with --nfl: also DraftKings, for games in the next 24 hours. Costs 10 of the 500 free odds credits
-#                 a month per game. Says what it will cost first, and asks.
+#   --draftkings  read The Odds API, for games in the next 24 hours: 10 credits per game. Says what it will cost
+#                 first, and asks.
 #   --all         every pick
-#   --watch       keep reading until Ctrl-C, and say when a line moves or a pick becomes worth it. Without DraftKings.
+#   --watch       turned off: it read every book every 2 minutes, and every read now costs credits.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

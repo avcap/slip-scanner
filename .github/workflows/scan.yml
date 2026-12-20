@@ -1,8 +1,9 @@
 name: Scan
 
 # One scan for a slip to place, started by hand or by a one-off cron-job.org job. It lists the NBA legs that
-# pass the betting rules, by Pinnacle or FanDuel, and puts the list on this run's summary page. Free: it reads
-# no source that charges, and it places nothing. It is separate from "Collect odds" and has no timer.
+# pass the betting rules, by any of the six books of config/strategy.yaml, and puts the list on this run's
+# summary page. It reads The Odds API: about 10 credits per game of the next 24 hours. It places nothing. It is
+# separate from "Collect odds" and has no timer.
 on:
   workflow_dispatch:
     inputs:
@@ -20,7 +21,7 @@ jobs:
     timeout-minutes: 10
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
-      ODDS_API_KEY: ""
+      ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7

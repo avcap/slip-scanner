@@ -270,6 +270,9 @@ def compare_command(
     fair_books = Strategy.load(strategy_path).fair_books
     engine = create_engine(settings.database_url, pool_pre_ping=True)
     names = [name for name, source in config.sources.items() if credits or source.monthly_credits is None]
+    if not names:
+        typer.echo(f"Every source in {config_path} costs credits. Add --credits to read them: it asks first.")
+        raise typer.Exit(1)
     with _sources(settings, config, names) as sources:
         # The sources that ask come first, so that no price gets old while the question is open.
         ask = (lambda source, games: True) if yes else _may_spend
@@ -316,6 +319,10 @@ def watch_command(
         f"{config.watch.everything_every_seconds}, or longer with many games. Press Ctrl-C to stop."
     )
     free = [name for name, source in config.sources.items() if source.monthly_credits is None]
+    if not free:
+        # It read every book every 2 minutes, which is a full paid read each time. Founder, 2026-12-20.
+        typer.echo(f"The watch is turned off: every source in {config_path} costs credits.", err=True)
+        raise typer.Exit(1)
     with _sources(settings, config, free) as sources:
         watcher = Watcher(
             create_engine(settings.database_url, pool_pre_ping=True),
@@ -428,7 +435,9 @@ def books_command(
     paid = [name for name, source in config.sources.items() if source.monthly_credits is not None]
     if len(paid) != 1:
         raise typer.BadParameter(f"{config_path} needs one source that charges credits, to read the books")
-    reads = config.sources[paid[0]].model_copy(update={"books": list(shown_books)})
+    # The fair books the paid source has are read in the same call as the shown-only ones.
+    paid_fair = [book for book in fair_books if book in config.sources[paid[0]].books]
+    reads = config.sources[paid[0]].model_copy(update={"books": [*paid_fair, *shown_books]})
     config = config.model_copy(update={"sources": {**config.sources, paid[0]: reads}})
     free = [
         name
@@ -442,9 +451,10 @@ def books_command(
         usage = source.provider.usage
         left = f" of the {usage.remaining} left this month" if usage else ""
         slate = f"{games} {'game' if games == 1 else 'games'}"
-        typer.echo(
-            f"{len(shown_books)} shown-only books, {slate} in the next {hours:g} hours: {cost} credits{left}."
-        )
+        count = f"{len(shown_books)} shown-only books"
+        if paid_fair:
+            count = f"{len(paid_fair)} fair books and {count}"
+        typer.echo(f"{count}, {slate} in the next {hours:g} hours: {cost} credits{left}.")
         return yes or typer.confirm("Read them?")
 
     engine = create_engine(settings.database_url, pool_pre_ping=True)
@@ -507,7 +517,7 @@ def gaps_command(
     config = CollectorConfig.load(config_path)
     engine = create_engine(load_settings().database_url, pool_pre_ping=True)
     now = utc_now()
-    practice_gaps.track(engine, timezone=config.timezone, now=now)
+    practice_gaps.track(engine, timezone=config.timezone, now=now, scans=tuple(config.pulls))
     with ExitStack() as stack:
         results = {sport: stack.enter_context(Espn(sport)) for sport in STATS}
         errors = practice_gaps.grade(engine, results, timezone=config.timezone, now=now)
@@ -645,11 +655,14 @@ def slip_command(
         ),
     ] = False,
 ) -> None:
-    """List the legs that pass the betting rules, or check a slip of them. Free: reads no paid source.
+    """List the legs that pass the betting rules, or check a slip of them.
 
     Without --legs: reads the fair books and the app now, and lists the legs that pass, numbered, with the
     best slips. With --legs: reads them again and checks the slip at the payout the app shows. A slip that
     breaks a rule is refused.
+
+    A fair book read from a source that charges costs its credits at every read, for the games of the next 24
+    hours: it says how many it used. Then --keep-watching and --wait, which read again and again, are off.
     """
     settings = load_settings()
     config, payouts = CollectorConfig.load(config_path), _payouts(payouts_path)
@@ -665,15 +678,31 @@ def slip_command(
         raise typer.BadParameter("--funds is cash or bonus")
     money = {name: _money(name, value) for name, value in (("balance", balance), ("stake", stake))}
     engine = create_engine(settings.database_url, pool_pre_ping=True)
-    fair = [
-        name
-        for name, source in config.sources.items()
-        if source.monthly_credits is None and set(rules.fair_books) & set(source.books)
-    ]
+    fair = [name for name, source in config.sources.items() if set(rules.fair_books) & set(source.books)]
     if unread := [
         book for book in rules.fair_books if not any(book in config.sources[n].books for n in fair)
     ]:
-        raise typer.BadParameter(f"no free source in {config_path} reads {', '.join(unread)}")
+        raise typer.BadParameter(f"no source in {config_path} reads {', '.join(unread)}")
+    charges = any(config.sources[name].monthly_credits is not None for name in fair)
+    if charges and (keep_watching or wait):
+        # Each further read is paid for in full. Founder, 2026-12-20.
+        typer.echo(
+            "--keep-watching and --wait are turned off: every read of the fair books costs credits.", err=True
+        )
+        raise typer.Exit(1)
+    # A source that charges reads only the fair books: no other book it is set up for can pass a leg.
+    config = config.model_copy(
+        update={
+            "sources": {
+                name: source
+                if source.monthly_credits is None or name not in fair
+                else source.model_copy(
+                    update={"books": tuple(book for book in source.books if book in rules.fair_books)}
+                )
+                for name, source in config.sources.items()
+            }
+        }
+    )
     state = STATE_FOLDER / f"legs-{config.sport}-{app_name}.json"
     if legs is not None:
         if payout is None or money["balance"] is None:
@@ -686,6 +715,8 @@ def slip_command(
             boards = pull_boards(engine, [APPS[app_name](config.sport)], clock=utc_now)
             _print_boards(boards)
             _print_sources(results)
+            if charges:
+                _print_usage(sources)
             failed = any(result.failed for result in results) or any(board.error for board in boards)
             if not any(result.pulls for result in results):
                 return {}, failed

@@ -1,7 +1,9 @@
 name: Collect odds
 
 # Each tick asks the collector what is due; config/collector.yaml decides. Ticks must cover its hours, in the
-# same timezone. The night tick also grades the practice log, once the late games are over. Nothing runs until
+# same timezone. A game is read twice: about an hour before it starts, and in its last 5 minutes, so a tick has
+# to land in those 5 minutes: cron-job.org starts this workflow every 5 minutes (founder, 2026-12-20), because
+# GitHub's own timer below often runs late. A tick with nothing due reads nothing and costs no credits. The night tick also grades the practice log, once the late games are over. Nothing runs until
 # the repository variable COLLECTOR_ENABLED is set to true. GitHub often skips scheduled ticks, so cron-job.org
 # can also start this workflow through the API: {"ref": "main"} for a tick, and
 # {"ref": "main", "inputs": {"grade_only": "true"}} for the night grading.

@@ -35,7 +35,7 @@ from slip_scanner.watch import Watcher
 
 NFL = "americanfootball_nfl"
 ET = ZoneInfo("America/New_York")
-CONFIG_FOLDER = Path(__file__).parents[1] / "config"
+CONFIG_FOLDER = Path(__file__).parent / "config"
 CONFIG = CollectorConfig.load(CONFIG_FOLDER / "nfl.yaml")
 PAYOUTS = load_payouts(CONFIG_FOLDER / "payouts.yaml")
 KICKOFF = datetime(2026, 12, 18, 1, 15, tzinfo=UTC)

@@ -18,7 +18,7 @@ from slip_scanner.db.models import CollectorRun, PracticeBet, PracticePick, Prop
 from slip_scanner.payouts import AppPayouts, Entry, load_payouts
 
 ET = ZoneInfo("America/New_York")
-CONFIG_FOLDER = Path(__file__).parents[1] / "config"
+CONFIG_FOLDER = Path(__file__).parent / "config"
 CONFIG = CollectorConfig.load(CONFIG_FOLDER / "collector.yaml")
 PAYOUTS = load_payouts(CONFIG_FOLDER / "payouts.yaml")
 TIP = datetime(2026, 12, 17, 19, 10, tzinfo=ET)

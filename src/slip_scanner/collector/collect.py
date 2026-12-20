@@ -8,7 +8,7 @@ from sqlalchemy import Engine
 
 from slip_scanner.collector import store
 from slip_scanner.collector.board import BoardResult, PickemApp, pull_boards
-from slip_scanner.collector.config import CollectorConfig, SourceConfig
+from slip_scanner.collector.config import BeforeTipPull, CollectorConfig, SourceConfig
 from slip_scanner.collector.provider import OddsProvider, ProviderError, ScheduledGame
 from slip_scanner.matching import GameKey, game_key
 
@@ -236,13 +236,29 @@ def _due_pulls(
             (
                 game
                 for game in games
-                if pull.is_due(game.starts_at, now, config.timezone) and (game.external_id, name) not in done
+                if pull.is_due(game.starts_at, now, config.timezone)
+                and (game.external_id, name) not in done
+                and not _a_later_scan_is_due(name, game, config, now)
             ),
             key=lambda game: game.starts_at,
         )
         for name, pull in config.pulls.items()
     }
     return games, {name: pull_games for name, pull_games in due.items() if pull_games}
+
+
+def _a_later_scan_is_due(name: str, game: ScheduledGame, config: CollectorConfig, now: datetime) -> bool:
+    """Whether a scan closer to the start than this one is due too. Then only that one is read.
+
+    A game first reached in the last minutes would otherwise be read twice in a row, and paid for twice.
+    """
+    pull = config.pulls[name]
+    return isinstance(pull, BeforeTipPull) and any(
+        isinstance(other, BeforeTipPull)
+        and other.minutes_before_tip < pull.minutes_before_tip
+        and other.is_due(game.starts_at, now, config.timezone)
+        for other in config.pulls.values()
+    )
 
 
 def _run_pulls(engine: Engine, source: OddsSource, result: SourceResult, due: DuePulls, clock: Clock) -> None:

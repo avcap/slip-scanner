@@ -1,6 +1,9 @@
 # Betting-day runbook
 
-Everything here is free: it reads Pinnacle, FanDuel, the apps and ESPN, never DraftKings. Run it in Terminal from
+Prices come from The Odds API, which costs credits: one read has six books at the same moment (Pinnacle,
+BetRivers, BetMGM, Bovada, Hard Rock, BetOnline), each price about a minute old. `bet.sh` costs about 10 credits
+per game of the next 24 hours at every run, and says how many are left. The apps and ESPN are free. Pinnacle's
+and FanDuel's own free sites are no longer read (founder, 2026-12-20). Run it in Terminal from
 `~/slip-scanner`.
 
 ## The rules
@@ -8,18 +11,18 @@ Everything here is free: it reads Pinnacle, FanDuel, the apps and ESPN, never Dr
 The checker (`./scripts/bet.sh`) refuses any slip that breaks one. A Claude session gets them before every message
 (`~/.claude/hooks/betting-rules.sh`), in this folder only.
 
-1. **No estimates.** Every leg needs Pinnacle's or FanDuel's price on the same line. A line neither prices can't
-   be a leg, however good it looks from game logs, injuries or anyone's read.
+1. **No estimates.** Every leg needs a price on the same line from one of the six books. A line none of them
+   prices can't be a leg, however good it looks from game logs, injuries or anyone's read.
 2. **Only a price at most 5 minutes old counts** when the slip is checked.
-3. **Every leg is worth 3% or more** at the app's multiplier, by Pinnacle or by FanDuel. One of them with a price
-   that counts is enough. Each leg says which book passed it: Pinnacle, FanDuel or both, with both books' numbers
-   and how old each price is. The slip record and the grading keep that, so each book's results add up by itself.
+3. **Every leg is worth 3% or more** at the app's multiplier, by any one of the six books. One of them with a
+   price that counts is enough. Each leg says which books passed it, with every book's number and how old each
+   price is. The slip record and the grading keep that, so each book's results add up by itself.
 4. **The whole slip is worth 3% or more** at the payout the app shows, boosts included. Each leg counts at the
-   chance of the book that passed it, and at the lower of the two if both did.
+   chance of the book that passed it, and at the lowest one if several did.
 5. **Stake: a quarter Kelly stake, never more than 2% of your app balance, and never more than $5 on one slip.**
    On $100 that is $2.00 at most.
 
-The numbers and the two books are in `config/strategy.yaml`, plus `minimum_value: 0.03` in `config/collector.yaml` and
+The numbers and the six books are in `config/strategy.yaml`, plus `minimum_value: 0.03` in `config/collector.yaml` and
 `config/nfl.yaml`.
 
 ## What you give on a betting day
@@ -35,16 +38,15 @@ The numbers and the two books are in `config/strategy.yaml`, plus `minimum_value
 |---|---|
 | 1. See which legs pass, numbered, and the best slips | `./scripts/bet.sh` (NBA) or `./scripts/bet.sh --nfl` |
 | 2. Put those legs in the app and read the payout it shows | in the app |
-| 3. Check the slip right before placing it | `./scripts/bet.sh --legs 1,2 --payout 3.15 --balance 100 --stake 2 --wait` |
+| 3. Check the slip right before placing it | `./scripts/bet.sh --legs 1,2 --payout 3.15 --balance 100 --stake 2` |
 | 4. If it says OK TO PLACE, place it, then save it | same command plus `--placed --funds cash` |
 | 5. The next morning, grade it and see the money | `./scripts/results.sh` |
 | Any time: see which reads failed, and why | `./scripts/failures.sh` |
 
 - **NO BET** means fewer than 2 legs pass. Don't place anything that day.
 - **REFUSED** lists every broken rule. Don't place that slip.
-- `--wait`: Pinnacle's free prices update about every 15 minutes, so its price is often more than 5 minutes old.
-  FanDuel's is read as you run the command. If a leg is only worth it by a price that is too old, `--wait` reads
-  again every 2 minutes, for up to 20, until one is fresh.
+- Every run of `bet.sh`, listing or checking, is one paid read: about 80 credits on an 8-game NBA night and 130
+  on an NFL Sunday. `--wait` and `--keep-watching` are turned off, because they read again and again.
 - Add `--nfl` to steps 1, 3 and 4 for football.
 
 ## When
@@ -53,10 +55,10 @@ The numbers and the two books are in `config/strategy.yaml`, plus `minimum_value
 (founder, 2026-12-18). That is when lineups and injury news settle. An earlier scan is for looking only. Say
 "scan", or run `./scripts/scheduled-scan.sh`. The checker does not enforce the timing; it is yours to keep.
 
-**Lines move most in that last stretch, so keep watching through it:** `./scripts/watch-scan.sh` (NBA) or
-`./scripts/watch-scan.sh --nfl`. Start it once, at about the 1 hour or 90 minute mark. It scans every 5 minutes,
-for 60 minutes (NBA) or 90 (NFL), and shows the list with its time at every scan. It never stops early,
-because lines keep moving. It places nothing and is free. Then check the slip with `./scripts/bet.sh --legs ...` as always.
+**The automatic scans log every game twice** (founder, 2026-12-20): about 1 hour before an NBA tip-off or 90
+minutes before an NFL kickoff, and again in the last 5 minutes before the start. Each is one paid read, 10 credits
+per game, so about 20 credits a game. `./scripts/watch-scan.sh` and `./scripts/picks.sh --watch`, which read every
+few minutes, are turned off.
 
 The times in the table below were a first guess and are older than that rule.
 
@@ -106,28 +108,31 @@ place or check slips: you do steps 2 to 4.
   is the next piece, not built yet.
 - Every pick the scanner rates goes into the practice log and is graded from ESPN, so it shows over a few hundred
   picks whether the edge is real: `./scripts/picks.sh --command=practice`.
-- Every leg Pinnacle or FanDuel rates at 3% or more before its game is flagged, placed or not, and marked by what
+- Every leg one of the six books rates at 3% or more before its game is flagged, placed or not, and marked by what
   the app does next: green when the app moves toward it (its line moves that way, or that side's payout is cut
   or taken down), red when it moves away, flat when it does not move. `./scripts/moves.sh` shows how often the
   app followed the flag and how each kind came out. It is marked every night after the grading.
 - A separate test, not mixed with the 3% flags: every prop where a book's number differs from the app's is logged
-  for each book by itself (Pinnacle, FanDuel and each book read from The Odds API), with the side the book's
-  number points to: under when the app's number is higher, over when it is lower. `./scripts/gaps.sh` shows how
-  often each book has the app's number, and how that side came out. It is graded every night. It uses the
-  numbers as they last stood before the game, and for a book with several numbers, the one priced closest to even.
-- `./scripts/books.sh --nfl --hours 2` shows every book's number side by side for Underdog's lines: Pinnacle and
-  FanDuel, and eight more read from The Odds API (DraftKings, BetMGM, ESPN Bet, Hard Rock, Bovada, BetOnline,
-  BetRivers, Bally Bet). It costs 10 credits per game, says the cost and asks first, and runs only when you run
-  it. Those eight are shown only: they never pass a leg, and a slip is still listed and checked with `bet.sh`.
+  for each book by itself, with the points between the two numbers and the side the book's number points to:
+  under when the app's number is higher, over when it is lower. `./scripts/gaps.sh` shows how often each book
+  has the app's number, and how that side came out. It is graded every night. Each prop and book has a row for
+  each scan: the early one, the late one, and the numbers as they last stood before the game. For a book with
+  several numbers, it uses the one priced closest to even.
+- `./scripts/books.sh --nfl --hours 2` shows every book's number side by side for Underdog's lines: the six
+  books, and four more that are shown only (FanDuel, DraftKings, ESPN Bet, Bally Bet). It costs 10 credits per
+  game, says the cost and asks first, and runs only when you run it. Those four never pass a leg, and a slip is
+  still listed and checked with `bet.sh`.
   Each book's numbers are saved, so `./scripts/picks.sh --command=practice` shows how each book does once graded.
 - A placed slip is settled when its games are graded: every leg hit wins, a missed leg loses. A push or a void is
   left for you to look at in the app.
 
 ## Not handled
 
-- Bets during a game: no free source has live player prices.
-- Legs neither Pinnacle nor FanDuel prices here, like fumbles, longest catch or anytime touchdowns. By rule 1 they
-  are not legs.
+- Bets during a game: nothing here reads live player prices.
+- Legs none of the six books prices here, like fumbles, longest catch or anytime touchdowns. By rule 1 they are
+  not legs.
+- A book's number being different from the app's (the line gap) passes no leg: it is logged and graded, to see
+  whether it works, and so is the line lag.
 - Flex slips: the checker only does all-or-nothing slips.
 - The app's payout table is still unchecked by you. The check uses the payout the app shows, so a wrong table can
   only make the suggested slips look better or worse than the app's real payout.

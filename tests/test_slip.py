@@ -21,7 +21,7 @@ from slip_scanner.practice.espn import GameResult, GameState, PlayerResult
 from slip_scanner.practice.grade import fair_price
 from slip_scanner.slips import Rules, Strategy, best_slips, check_leg, check_slip, pick_for, stake_limit
 
-CONFIG_FILE = Path(__file__).parents[1] / "config" / "collector.yaml"
+CONFIG_FILE = Path(__file__).parent / "config" / "collector.yaml"
 TEAMS = ("Boston Celtics", "Washington Wizards")
 TIP = datetime(2026, 12, 17, 0, 10, tzinfo=UTC)
 BEFORE, AFTER = TIP - timedelta(minutes=30), TIP + timedelta(hours=8)
@@ -131,7 +131,10 @@ def run(clean_engine, monkeypatch, tmp_path):
         start = len(slept)
         waited = (lambda: timedelta(seconds=sum(slept[start:]))) if ticking else timedelta
         monkeypatch.setattr(cli, "utc_now", lambda: now + waited())
-        return CliRunner().invoke(cli.app, [command, *options, "--config", str(CONFIG_FILE)])
+        files = ["--config", str(CONFIG_FILE)]
+        if command in ("slip", "synced"):
+            files += ["--strategy", str(CONFIG_FILE.parent / "strategy.yaml")]
+        return CliRunner().invoke(cli.app, [command, *options, *files])
 
     run.slept = slept
     return run

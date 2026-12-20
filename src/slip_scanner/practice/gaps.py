@@ -9,7 +9,7 @@ Nothing here passes a leg or prices one. A different number is not a price on th
 
 from collections import defaultdict
 from collections.abc import Iterator, Mapping, Sequence
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -26,8 +26,27 @@ from slip_scanner.practice.espn import GameState
 from slip_scanner.practice.grade import Results, _Bet, _grade_game
 from slip_scanner.pricing.devig import DevigMethod, devig
 
-# The app's numbers that were up last before each game, or now.
-_APP_LINES = text("""
+# The scan that is always kept: both numbers as they last stood before the game, whoever read them.
+LAST = "last"
+
+_GAMES = text("""
+    SELECT g.id, g.home_team, g.away_team, g.starts_at FROM game g
+""")
+
+# When each game was last read with prices by each named pull of the collector, before it started.
+_READS = text("""
+    SELECT g.home_team, g.away_team, g.starts_at, cr.pull, max(gr.read_at) AS read_at
+      FROM game_read gr
+      JOIN collector_run cr ON cr.id = gr.collector_run_id
+      JOIN game g ON g.id = gr.game_id
+     WHERE cr.pull = ANY(:scans) AND gr.prices > 0 AND gr.read_at < g.starts_at
+     GROUP BY g.home_team, g.away_team, g.starts_at, cr.pull
+""")
+
+_MOMENTS = "JOIN unnest(CAST(:games AS bigint[]), CAST(:moments AS timestamptz[])) AS at(game_id, moment)"
+
+# The app's numbers that were up at each game's moment.
+_APP_LINES = text(f"""
     SELECT * FROM (
         SELECT DISTINCT ON (bl.game_id, bl.player_alias_id, bl.stat_alias_id, bl.line)
                bl.game_id, bl.player_alias_id, bl.stat_alias_id, bl.line, bl.removed, bi.adapter,
@@ -38,14 +57,15 @@ _APP_LINES = text("""
           JOIN game g ON g.id = bl.game_id
           JOIN player_alias pa ON pa.id = bl.player_alias_id
           JOIN stat_alias sa ON sa.id = bl.stat_alias_id
-         WHERE s.key = :app AND bi.imported_at < LEAST(g.starts_at, :now)
+          {_MOMENTS} ON at.game_id = bl.game_id
+         WHERE s.key = :app AND bi.imported_at <= at.moment
          ORDER BY bl.game_id, bl.player_alias_id, bl.stat_alias_id, bl.line, bi.imported_at DESC, bl.id DESC
     ) latest
      WHERE NOT removed
 """)
 
-# Every book's numbers that were up last before each game, or now, with both sides priced.
-_BOOK_LINES = text("""
+# Every book's numbers that were up at each game's moment, with both sides priced.
+_BOOK_LINES = text(f"""
     SELECT * FROM (
         SELECT DISTINCT ON (ps.sportsbook_id, ps.game_id, ps.player_alias_id, ps.stat_alias_id, ps.line)
                sb.key AS book, ps.line, ps.over_price, ps.under_price, ps.removed, ps.captured_at,
@@ -55,7 +75,8 @@ _BOOK_LINES = text("""
           JOIN game g ON g.id = ps.game_id
           JOIN player_alias pa ON pa.id = ps.player_alias_id
           JOIN stat_alias sa ON sa.id = ps.stat_alias_id
-         WHERE ps.captured_at < LEAST(g.starts_at, :now)
+          {_MOMENTS} ON at.game_id = ps.game_id
+         WHERE ps.captured_at <= at.moment
          ORDER BY ps.sportsbook_id, ps.game_id, ps.player_alias_id, ps.stat_alias_id, ps.line,
                   ps.captured_at DESC
     ) latest
@@ -65,16 +86,35 @@ _BOOK_LINES = text("""
 type _Prop = tuple[GameKey, str, str]
 
 
-def track(engine: Engine, *, timezone: ZoneInfo, now: datetime, app: str = "underdog") -> int:
-    """Save each book's number beside the app's for every prop the log still holds. Returns how many."""
+def track(
+    engine: Engine,
+    *,
+    timezone: ZoneInfo,
+    now: datetime,
+    app: str = "underdog",
+    scans: Sequence[str] = (),
+) -> int:
+    """Save each book's number beside the app's for every prop the log still holds. Returns how many.
+
+    One row for each prop, book and scan. `scans` names the collector's pulls: each one's row holds the
+    numbers as they stood when that pull last read the game. The `last` scan is always kept as well.
+    """
     with engine.begin() as connection:
-        rows = _gaps(connection, timezone, now, app)
+        rows = _gaps(connection, timezone, now, app, scans)
         for start in range(0, len(rows), 500):
             row = insert(LineGap).values(rows[start : start + 500])
-            changing = ("app_line", "book_line", "over_price", "under_price", "book_seen_at", "side")
+            changing = (
+                "app_line",
+                "book_line",
+                "difference",
+                "over_price",
+                "under_price",
+                "book_seen_at",
+                "side",
+            )
             connection.execute(
                 row.on_conflict_do_update(
-                    constraint="uq_line_gap_prop_book",
+                    constraint="uq_line_gap_prop_book_scan",
                     set_={name: row.excluded[name] for name in changing},
                     # A graded row is final: its numbers may be in the archive by now.
                     where=LineGap.result == "pending",
@@ -83,14 +123,42 @@ def track(engine: Engine, *, timezone: ZoneInfo, now: datetime, app: str = "unde
     return len(rows)
 
 
-def _gaps(connection: Connection, timezone: ZoneInfo, now: datetime, app: str) -> list[dict[str, Any]]:
+def _gaps(
+    connection: Connection, timezone: ZoneInfo, now: datetime, app: str, scans: Sequence[str]
+) -> list[dict[str, Any]]:
+    games = connection.execute(_GAMES).mappings().all()
+    # Every source's reads of one game count: the latest one is the scan's moment.
+    reads: dict[tuple[GameKey, str], datetime] = {}
+    for read in connection.execute(_READS, {"scans": list(scans)}).mappings():
+        key = game_key(read["home_team"], read["away_team"], read["starts_at"], timezone), read["pull"]
+        reads[key] = max(read["read_at"], reads.get(key, read["read_at"]))
+    rows = []
+    for scan in (LAST, *scans):
+        moments = {}
+        for game in games:
+            if scan == LAST:
+                # Before the game, and not later than now.
+                moments[game["id"]] = min(game["starts_at"], now) - timedelta(microseconds=1)
+                continue
+            key = game_key(game["home_team"], game["away_team"], game["starts_at"], timezone), scan
+            if key in reads:
+                moments[game["id"]] = reads[key]
+        if moments:
+            rows += _gaps_at(connection, timezone, app, scan, moments)
+    return rows
+
+
+def _gaps_at(
+    connection: Connection, timezone: ZoneInfo, app: str, scan: str, moments: Mapping[int, datetime]
+) -> list[dict[str, Any]]:
+    at = {"games": list(moments), "moments": list(moments.values())}
     app_lines: dict[_Prop, list[RowMapping]] = defaultdict(list)
-    for line in connection.execute(_APP_LINES, {"app": app, "now": now}).mappings():
+    for line in connection.execute(_APP_LINES, {"app": app, **at}).mappings():
         market = STATS.get(line["adapter"].partition("/")[2], {}).get(line["stat"])
         if market:
             app_lines[_prop(line, market, timezone)].append(line)
     book_lines: dict[_Prop, dict[str, list[RowMapping]]] = defaultdict(lambda: defaultdict(list))
-    for price in connection.execute(_BOOK_LINES, {"now": now}).mappings():
+    for price in connection.execute(_BOOK_LINES, at).mappings():
         book_lines[_prop(price, price["stat"], timezone)][price["book"]].append(price)
     rows = []
     for prop, lines in app_lines.items():
@@ -107,11 +175,14 @@ def _gaps(connection: Connection, timezone: ZoneInfo, now: datetime, app: str) -
                 {
                     "app": app,
                     "book": book,
+                    "scan": scan,
                     **{name: line[name] for name in ("game_id", "player_alias_id", "stat_alias_id")},
                     **{name: line[name] for name in ("home_team", "away_team", "starts_at", "player")},
                     "stat": prop[2],
                     "app_line": line["line"],
                     "book_line": main["line"],
+                    # In points: how far the book's number is above the app's. Below it when negative.
+                    "difference": main["line"] - line["line"],
                     "over_price": main["over_price"],
                     "under_price": main["under_price"],
                     "book_seen_at": main["captured_at"],
@@ -196,18 +267,26 @@ def describe(
     if not rows:
         yield "No book's number has been compared with the app's yet."
         return
-    by_book: dict[str, list[LineGap]] = defaultdict(list)
+    by_scan: dict[str, dict[str, list[LineGap]]] = defaultdict(lambda: defaultdict(list))
     for row in rows:
-        by_book[row.book].append(row)
-    books = [*(book for book in first if book in by_book), *sorted(set(by_book) - set(first))]
+        by_scan[row.scan][row.book].append(row)
+    seen = {row.book for row in rows}
+    books = [*(book for book in first if book in seen), *sorted(seen - set(first))]
+    scans = [*sorted(set(by_scan) - {LAST}), *([LAST] if LAST in by_scan else [])]
     yield "EACH BOOK'S NUMBER BESIDE THE APP'S, as they last stood before each game."
     yield "A test, kept apart from the legs that pass: a different number is not a price, and passes nothing."
-    for book in books:
-        yield ""
-        yield from _book(book, by_book[book])
+    for scan in scans:
+        if scans != [LAST]:
+            yield ""
+            title = "AS THEY LAST STOOD BEFORE EACH GAME" if scan == LAST else f"AT THE {scan.upper()} SCAN"
+            yield f"=== {title} ==="
+        for book in books:
+            if book in by_scan[scan]:
+                yield ""
+                yield from _book(book, by_scan[scan][book])
     ahead: dict[tuple[int, int, int], list[LineGap]] = defaultdict(list)
     for row in rows:
-        if row.starts_at > now:
+        if row.starts_at > now and row.scan == LAST:
             ahead[row.game_id, row.player_alias_id, row.stat_alias_id].append(row)
     apart = [prop for prop in ahead.values() if any(row.side for row in prop)]
     yield ""

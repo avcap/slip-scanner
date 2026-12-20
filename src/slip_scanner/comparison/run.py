@@ -73,7 +73,7 @@ def compare_run(
     `until` leaves out the app lines of games that start later, when the books were not read for them.
 
     The second look is free, unless `spend_credits` allows a source that charges, for the books that no free
-    source has.
+    source has. When every source charges and none may be spent, there is no second look: no bet is flagged.
 
     `also_rate_by` names more books whose fair prices rate the app lines for the practice log, each by itself.
     """
@@ -92,6 +92,9 @@ def compare_run(
         return report
 
     usable = [source for source in sources if source.is_free or spend_credits]
+    if not usable:
+        # Every source charges and nothing may be spent: no second look, so nothing is flagged.
+        return report
     again = _look_again(engine, usable, config, candidates, clock)
     report.errors = [
         error
