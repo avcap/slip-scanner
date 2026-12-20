@@ -30,5 +30,5 @@ The rules below were built for looking and backtesting and are not yet approved 
   `.venv/bin/python lag_play/filters.py <output file>`.
 - `data/` - raw saved pulls of 20 Dec (early snapshots, pre-game pulls, live pulls).
 - `backtest/` - saved snapshots and graded legs for 6 and 13 Dec.
-- `reports/` - the printed results: `nfl-1pm*.txt` (pre-game Lag Play runs at 12:34, 1:00 and 1:04 PM ET),
+- `results/` - the printed results: `nfl-1pm*.txt` (pre-game Lag Play runs at 12:34, 1:00 and 1:04 PM ET),
   `live-*.txt` and `live-receiving-*.txt` (live pulls 1:20 to 1:44 PM ET), `backtest-filters.txt`.
