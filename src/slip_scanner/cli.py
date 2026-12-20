@@ -43,6 +43,7 @@ from slip_scanner.comparison.run import compare_run, rate_app_lines
 from slip_scanner.config import Settings, load_settings
 from slip_scanner.matching import STATS, game_key, player_key
 from slip_scanner.payouts import Payouts, load_payouts
+from slip_scanner.practice import gaps as practice_gaps
 from slip_scanner.practice import moves as practice_moves
 from slip_scanner.practice import report as practice_report
 from slip_scanner.practice.espn import Espn
@@ -496,6 +497,29 @@ def moves_command(
         flags = practice_moves.load(connection)
     for line in practice_moves.describe(flags, config.timezone):
         typer.echo(line)
+
+
+@app.command("gaps")
+def gaps_command(
+    config_path: ConfigPath = DEFAULT_CONFIG, strategy_path: StrategyPath = DEFAULT_STRATEGY
+) -> None:
+    """Compare each book's number with the app's, grade it, and show how it held up. Free."""
+    config = CollectorConfig.load(config_path)
+    engine = create_engine(load_settings().database_url, pool_pre_ping=True)
+    now = utc_now()
+    practice_gaps.track(engine, timezone=config.timezone, now=now)
+    with ExitStack() as stack:
+        results = {sport: stack.enter_context(Espn(sport)) for sport in STATS}
+        errors = practice_gaps.grade(engine, results, timezone=config.timezone, now=now)
+    with engine.connect() as connection:
+        rows = practice_gaps.load(connection)
+    first = Strategy.load(strategy_path).fair_books
+    for line in practice_gaps.describe(rows, first=first, timezone=config.timezone, now=now):
+        typer.echo(line)
+    for error in errors:
+        typer.echo(error, err=True)
+    if errors:
+        raise typer.Exit(1)
 
 
 @app.command("archive")

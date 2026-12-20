@@ -1,8 +1,9 @@
 name: Mark flagged legs
 
 # Each night, after the practice log is graded (the Collect odds workflow, 3:30 AM), marks every leg a fair book
-# rated at the minimum or more before its game by what the app did afterwards: green, red or flat. It reads
-# only what is already saved: no prices, no credits. Nothing runs until the repository variable
+# rated at the minimum or more before its game by what the app did afterwards: green, red or flat. Then logs
+# each book's number beside the app's and grades the side it points to. Both read only what is already saved and
+# the free box scores: no prices, no credits. Nothing runs until the repository variable
 # COLLECTOR_ENABLED is set to true.
 on:
   schedule:
@@ -32,3 +33,4 @@ jobs:
           cache-dependency-path: pyproject.toml
       - run: pip install .
       - run: slip-scanner moves
+      - run: slip-scanner gaps
