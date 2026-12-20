@@ -110,6 +110,11 @@ place or check slips: you do steps 2 to 4.
   the app does next: green when the app moves toward it (its line moves that way, or that side's payout is cut
   or taken down), red when it moves away, flat when it does not move. `./scripts/moves.sh` shows how often the
   app followed the flag and how each kind came out. It is marked every night after the grading.
+- A separate test, not mixed with the 3% flags: every prop where a book's number differs from the app's is logged
+  for each book by itself (Pinnacle, FanDuel and each book read from The Odds API), with the side the book's
+  number points to: under when the app's number is higher, over when it is lower. `./scripts/gaps.sh` shows how
+  often each book has the app's number, and how that side came out. It is graded every night. It uses the
+  numbers as they last stood before the game, and for a book with several numbers, the one priced closest to even.
 - `./scripts/books.sh --nfl --hours 2` shows every book's number side by side for Underdog's lines: Pinnacle and
   FanDuel, and eight more read from The Odds API (DraftKings, BetMGM, ESPN Bet, Hard Rock, Bovada, BetOnline,
   BetRivers, Bally Bet). It costs 10 credits per game, says the cost and asks first, and runs only when you run
