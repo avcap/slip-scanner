@@ -144,6 +144,69 @@ def test_each_scan_keeps_its_own_numbers_and_the_points_between_them(clean_engin
     assert lines.index("=== AT THE EARLY SCAN ===") < lines.index("=== AT THE LATE SCAN ===")
 
 
+def lag_lines(engine, early_quotes, late_quotes, *, late_app="20.5"):
+    early, late = GAP_TIP - timedelta(minutes=58), GAP_TIP - timedelta(minutes=3)
+    board(engine, early - timedelta(seconds=20), ("Jay", "points", "20.5"))
+    prices(engine, "early", early, *((q[0], "Jay", *q[1:]) for q in early_quotes))
+    board(engine, late - timedelta(seconds=20), ("Jay", "points", late_app))
+    prices(engine, "late", late, *((q[0], "Jay", *q[1:]) for q in late_quotes))
+    now = GAP_TIP - timedelta(minutes=1)
+    gaps.track(engine, timezone=ET, now=now, scans=("early", "late"))
+    with engine.connect() as connection:
+        rows = gaps.load(connection)
+    found = gaps.lags(rows, "early", "late")
+    lines = list(gaps.describe(rows, first=["pinnacle"], timezone=ET, now=now, looks=("early", "late")))
+    return found, lines
+
+
+def test_a_line_lag_is_a_book_moving_further_away_while_the_app_stands_still(clean_engine):
+    found, lines = lag_lines(
+        clean_engine,
+        [("pinnacle", "21.5", -110, -110), ("betmgm", "21.5", -110, -110)],
+        [("pinnacle", "22.5", -110, -110), ("betmgm", "21.5", -110, -110)],
+    )
+
+    [lag] = found
+    assert sorted(row.book for row in lag.apart) == ["betmgm", "pinnacle"]
+    assert [(row.book, was, row.book_line) for row, was in lag.moved] == [("pinnacle", D("21.5"), D("22.5"))]
+    assert lag.row.side == "over"
+    assert "1 props. Taking the books' side: none graded yet." in lines
+    assert (
+        "  Jay points (Wizards at Celtics, Sat 7:10 PM): the app stayed at 20.5. "
+        "Pinnacle 21.5 to 22.5. So OVER 20.5."
+    ) in lines
+
+
+@pytest.mark.parametrize(
+    ("early", "late", "late_app"),
+    [
+        # The app's number moved too.
+        ([("pinnacle", "21.5", -110, -110)], [("pinnacle", "22.5", -110, -110)], "21.5"),
+        # No book moved.
+        ([("pinnacle", "21.5", -110, -110)], [("pinnacle", "21.5", -110, -110)], "20.5"),
+        # The book moved back toward the app.
+        ([("pinnacle", "22.5", -110, -110)], [("pinnacle", "21.5", -110, -110)], "20.5"),
+        # One book moved further and another moved back.
+        (
+            [("pinnacle", "21.5", -110, -110), ("betmgm", "22.5", -110, -110)],
+            [("pinnacle", "22.5", -110, -110), ("betmgm", "21.5", -110, -110)],
+            "20.5",
+        ),
+        # The books point opposite ways.
+        (
+            [("pinnacle", "21.5", -110, -110), ("betmgm", "19.5", -110, -110)],
+            [("pinnacle", "22.5", -110, -110), ("betmgm", "19.5", -110, -110)],
+            "20.5",
+        ),
+    ],
+)
+def test_what_is_not_a_line_lag(clean_engine, early, late, late_app):
+    found, lines = lag_lines(clean_engine, early, late, late_app=late_app)
+
+    assert found == []
+    assert "None yet." in lines
+
+
 def test_a_scan_that_never_read_a_game_has_no_row_for_it(clean_engine):
     early = GAP_TIP - timedelta(minutes=58)
     board(clean_engine, early - timedelta(seconds=20), ("Jay", "points", "20.5"))

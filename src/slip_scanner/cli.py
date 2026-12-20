@@ -28,7 +28,7 @@ from slip_scanner.collector.collect import (
     run_pull,
     utc_now,
 )
-from slip_scanner.collector.config import CollectorConfig
+from slip_scanner.collector.config import BeforeTipPull, CollectorConfig
 from slip_scanner.collector.fanduel import FanDuel
 from slip_scanner.collector.pinnacle import Pinnacle
 from slip_scanner.collector.prizepicks import PrizePicks
@@ -524,7 +524,16 @@ def gaps_command(
     with engine.connect() as connection:
         rows = practice_gaps.load(connection)
     first = Strategy.load(strategy_path).fair_books
-    for line in practice_gaps.describe(rows, first=first, timezone=config.timezone, now=now):
+    # The line lag runs from the scan furthest from the start to the one nearest it.
+    minutes = {
+        name: pull.minutes_before_tip
+        for name, pull in config.pulls.items()
+        if isinstance(pull, BeforeTipPull)
+    }
+    scans = sorted(minutes, key=lambda name: -minutes[name])
+    looks = (scans[0], scans[-1]) if len(scans) > 1 else None
+    described = practice_gaps.describe(rows, first=first, timezone=config.timezone, now=now, looks=looks)
+    for line in described:
         typer.echo(line)
     for error in errors:
         typer.echo(error, err=True)

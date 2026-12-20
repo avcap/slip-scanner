@@ -9,6 +9,7 @@ Nothing here passes a leg or prices one. A different number is not a price on th
 
 from collections import defaultdict
 from collections.abc import Iterator, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -261,9 +262,15 @@ def load(connection: Connection) -> list[LineGap]:
 
 
 def describe(
-    rows: Sequence[LineGap], *, first: Sequence[str], timezone: ZoneInfo, now: datetime, top: int = 15
+    rows: Sequence[LineGap],
+    *,
+    first: Sequence[str],
+    timezone: ZoneInfo,
+    now: datetime,
+    top: int = 15,
+    looks: tuple[str, str] | None = None,
 ) -> Iterator[str]:
-    """`first` names the books to show first."""
+    """`first` names the books to show first. `looks` names the earlier and the later scan of the line lag."""
     if not rows:
         yield "No book's number has been compared with the app's yet."
         return
@@ -284,6 +291,9 @@ def describe(
             if book in by_scan[scan]:
                 yield ""
                 yield from _book(book, by_scan[scan][book])
+    if looks:
+        yield ""
+        yield from _lag_text(lags(rows, *looks), books, timezone, now, looks)
     ahead: dict[tuple[int, int, int], list[LineGap]] = defaultdict(list)
     for row in rows:
         if row.starts_at > now and row.scan == LAST:
@@ -297,6 +307,96 @@ def describe(
     yield f"DIFFERENT NUMBERS NOW, games still to start: {len(apart)} props. The furthest apart:"
     for prop in listed:
         yield "  " + _prop_text(prop, books, timezone)
+
+
+@dataclass(frozen=True)
+class Lag:
+    """A line lag: the app's number stood still between two scans while a book's moved further from it."""
+
+    # One row of the later scan for each book whose number differs from the app's. All on the same side.
+    apart: tuple[LineGap, ...]
+    # Of those books, the ones whose number moved further from the app's, with the number they moved from.
+    moved: tuple[tuple[LineGap, Decimal], ...]
+
+    @property
+    def row(self) -> LineGap:
+        return self.apart[0]
+
+
+def lags(rows: Sequence[LineGap], early: str, late: str) -> list[Lag]:
+    """The line lags between two scans, by the Lag Play method (lag_play/README.md).
+
+    The app's number is the same at both scans. At the later one every book that differs from it is on the
+    same side. Of those books at least one moved further to that side since the earlier scan, and none of
+    them moved back.
+    """
+    props: dict[tuple[int, int, int], dict[str, dict[str, LineGap]]] = defaultdict(lambda: defaultdict(dict))
+    for row in rows:
+        if row.scan in (early, late):
+            props[row.game_id, row.player_alias_id, row.stat_alias_id][row.scan][row.book] = row
+    found = []
+    for prop in props.values():
+        before, after = prop[early], prop[late]
+        if not before or not after:
+            continue
+        if {row.app_line for row in (*before.values(), *after.values())} != {after[min(after)].app_line}:
+            continue
+        apart = [row for row in after.values() if row.side]
+        if not apart or len({row.side for row in apart}) != 1:
+            continue
+        sign = 1 if apart[0].side == "over" else -1
+        moves = [(row, before[row.book].book_line) for row in apart if row.book in before]
+        if not moves or any(sign * (row.book_line - was) < 0 for row, was in moves):
+            continue
+        moved = tuple((row, was) for row, was in moves if row.book_line != was)
+        if moved:
+            found.append(Lag(tuple(apart), moved))
+    return sorted(found, key=lambda lag: (lag.row.starts_at, lag.row.id))
+
+
+def _lag_text(
+    found: Sequence[Lag], books: Sequence[str], timezone: ZoneInfo, now: datetime, looks: tuple[str, str]
+) -> Iterator[str]:
+    early, late = looks
+    yield f"=== LINE LAG: the app's number stood still from the {early} scan to the {late} scan, ==="
+    yield "=== while a book's number moved further from it and none moved back ==="
+    if not found:
+        yield "None yet."
+        return
+    decided = [lag for lag in found if lag.row.result in ("won", "lost")]
+    yield f"{len(found)} props. Taking the books' side: {_lag_record(decided)}."
+    for book in books:
+        mine = [lag for lag in decided if any(row.book == book for row, _ in lag.moved)]
+        if mine:
+            yield f"  Where {seller(book)}'s number moved: {_lag_record(mine)}."
+    for count, label in ((1, "1 book"), (2, "2 books"), (3, "3 or more books")):
+        group = [lag for lag in decided if min(len(lag.apart), 3) == count]
+        if group:
+            yield f"  {label} different from the app: {_lag_record(group)}."
+    ahead = [lag for lag in found if lag.row.starts_at > now]
+    if ahead:
+        yield f"Games still to start: {len(ahead)}."
+    for lag in ahead:
+        row = lag.row
+        teams = f"{row.away_team.split()[-1]} at {row.home_team.split()[-1]}"
+        when = f"{row.starts_at.astimezone(timezone):%a %-I:%M %p}"
+        moves = "; ".join(
+            f"{seller(moved.book)} {plain(was)} to {plain(moved.book_line)}"
+            for book in books
+            for moved, was in lag.moved
+            if moved.book == book
+        )
+        yield (
+            f"  {row.player} {STAT_NAMES[row.stat]} ({teams}, {when}): the app stayed at "
+            f"{plain(row.app_line)}. {moves}. So {str(row.side).upper()} {plain(row.app_line)}."
+        )
+
+
+def _lag_record(found: Sequence[Lag]) -> str:
+    if not found:
+        return "none graded yet"
+    won = sum(1 for lag in found if lag.row.result == "won")
+    return f"{len(found)} graded, {won} won, {len(found) - won} lost: {won / len(found):.0%} won"
 
 
 def _book(book: str, rows: Sequence[LineGap]) -> Iterator[str]:
