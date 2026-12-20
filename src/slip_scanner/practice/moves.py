@@ -1,9 +1,9 @@
 """Did the app move toward a flagged leg afterwards, and did the leg win?
 
-A leg is flagged the first time Pinnacle or FanDuel rates it at the minimum value or more before its game,
-whether or not a slip was placed. The app's own moves after that are the test of the flag: green when the app
-moved toward the flagged side (its line moved that way, or that side's payout was cut or taken down), red
-when it moved the other way, flat when it did not move before the game. Founder, 2026-12-19.
+A leg is flagged the first time a fair book, Pinnacle or FanDuel, rates it at the minimum value or more before
+its game, whether or not a slip was placed. The app's own moves after that are the test of the flag: green
+when the app moved toward the flagged side (its line moved that way, or that side's payout was cut or taken
+down), red when it moved the other way, flat when it did not move before the game. Founder, 2026-12-19.
 """
 
 from collections import Counter
@@ -35,7 +35,10 @@ _FLAGS = text(f"""
       JOIN game g ON g.id = bl.game_id
       JOIN player_alias pa ON pa.id = bl.player_alias_id
       JOIN stat_alias sa ON sa.id = bl.stat_alias_id
-     WHERE s.key = :app AND pp.needs IS NOT NULL AND pp.rated_at < g.starts_at AND {_EDGE} >= :minimum
+      JOIN prop_snapshot ps ON ps.id = pp.fair_snapshot_id AND ps.captured_at = pp.fair_captured_at
+      JOIN sportsbook sb ON sb.id = ps.sportsbook_id
+     WHERE s.key = :app AND sb.key = ANY(:books) AND pp.needs IS NOT NULL AND pp.rated_at < g.starts_at
+           AND {_EDGE} >= :minimum
      ORDER BY bl.game_id, bl.player_alias_id, bl.stat_alias_id, pp.side, pp.rated_at, pp.id
 """)
 
@@ -115,10 +118,14 @@ def _side(change: Change, side: str) -> Decimal | None:
     return change.over_multiplier if side == "over" else change.under_multiplier
 
 
-def track(engine: Engine, *, minimum: float, app: str = "underdog") -> int:
+def track(engine: Engine, *, minimum: float, books: Sequence[str], app: str = "underdog") -> int:
     """Save every flagged leg the log still holds, with its mark and result as they stand."""
     with engine.begin() as connection:
-        flags = connection.execute(_FLAGS, {"app": app, "minimum": minimum}).mappings().all()
+        flags = (
+            connection.execute(_FLAGS, {"app": app, "minimum": minimum, "books": list(books)})
+            .mappings()
+            .all()
+        )
         for flag in flags:
             leg = {name: flag[name] for name in ("game_id", "player_alias_id", "stat_alias_id", "side")}
             at_flag = {**leg, "line": flag["line"], "flagged_at": flag["flagged_at"]}

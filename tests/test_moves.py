@@ -150,7 +150,7 @@ def flags(engine):
 
 
 def track(engine):
-    return moves.track(engine, minimum=0.03)
+    return moves.track(engine, minimum=0.03, books=["pinnacle", "fanduel"])
 
 
 def minutes(count):

@@ -110,6 +110,11 @@ place or check slips: you do steps 2 to 4.
   the app does next: green when the app moves toward it (its line moves that way, or that side's payout is cut
   or taken down), red when it moves away, flat when it does not move. `./scripts/moves.sh` shows how often the
   app followed the flag and how each kind came out. It is marked every night after the grading.
+- `./scripts/books.sh --nfl --hours 2` shows every book's number side by side for Underdog's lines: Pinnacle and
+  FanDuel, and eight more read from The Odds API (DraftKings, BetMGM, ESPN Bet, Hard Rock, Bovada, BetOnline,
+  BetRivers, Bally Bet). It costs 10 credits per game, says the cost and asks first, and runs only when you run
+  it. Those eight are shown only: they never pass a leg, and a slip is still listed and checked with `bet.sh`.
+  Each book's numbers are saved, so `./scripts/picks.sh --command=practice` shows how each book does once graded.
 - A placed slip is settled when its games are graded: every leg hit wins, a missed leg loses. A push or a void is
   left for you to look at in the app.
 

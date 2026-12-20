@@ -12,7 +12,7 @@ from typing import Annotated
 import typer
 from sqlalchemy import Engine, create_engine
 
-from slip_scanner import slip_log, slip_text
+from slip_scanner import books, slip_log, slip_text
 from slip_scanner.archive import ArchiveError, database_size, move_old_rows
 from slip_scanner.collector import store as collector_store
 from slip_scanner.collector.board import BoardResult, PickemApp, pull_boards
@@ -396,12 +396,102 @@ def practice_command(
         typer.echo(line)
 
 
+@app.command("books")
+def books_command(
+    config_path: ConfigPath = DEFAULT_CONFIG,
+    payouts_path: PayoutsPath = DEFAULT_PAYOUTS,
+    strategy_path: StrategyPath = DEFAULT_STRATEGY,
+    app_name: Annotated[str, typer.Option("--app", help="The pick'em app.")] = "underdog",
+    hours: Annotated[
+        float, typer.Option(min=0.1, max=24, help="Only games that start within this many hours.")
+    ] = 24,
+    top: Annotated[int, typer.Option(min=1, help="How many of the best numbers to list.")] = 15,
+    yes: Annotated[bool, typer.Option("--yes", help="Spend the credits without asking.")] = False,
+) -> None:
+    """Show every book's number for the app's lines, side by side. Costs credits: asks first.
+
+    Reads the fair books, and the shown-only books of config/strategy.yaml from the source that charges.
+    The shown-only books never pass a leg. Every book's number goes to the practice log, each book by itself,
+    so the nightly grading shows how each one does.
+    """
+    settings = load_settings()
+    config, payouts = CollectorConfig.load(config_path), _payouts(payouts_path)
+    strategy = Strategy.load(strategy_path)
+    fair_books, shown_books = strategy.fair_books, strategy.shown_books
+    if not shown_books:
+        raise typer.BadParameter(f"shown_books in {strategy_path} is empty")
+    if both := set(fair_books) & set(shown_books):
+        raise typer.BadParameter(f"{', '.join(sorted(both))} is under fair_books and shown_books")
+    if app_name not in config.apps or app_name not in payouts:
+        raise typer.BadParameter(f"{app_name} is not under apps in {config_path} and in {payouts_path}")
+    paid = [name for name, source in config.sources.items() if source.monthly_credits is not None]
+    if len(paid) != 1:
+        raise typer.BadParameter(f"{config_path} needs one source that charges credits, to read the books")
+    reads = config.sources[paid[0]].model_copy(update={"books": list(shown_books)})
+    config = config.model_copy(update={"sources": {**config.sources, paid[0]: reads}})
+    free = [
+        name
+        for name, source in config.sources.items()
+        if source.monthly_credits is None and set(fair_books) & set(source.books)
+    ]
+    window = timedelta(hours=hours)
+
+    def ask(source: OddsSource, games: int) -> bool:
+        cost = games * source.provider.props_cost(source.config.markets, source.config.books)
+        usage = source.provider.usage
+        left = f" of the {usage.remaining} left this month" if usage else ""
+        slate = f"{games} {'game' if games == 1 else 'games'}"
+        typer.echo(
+            f"{len(shown_books)} shown-only books, {slate} in the next {hours:g} hours: {cost} credits{left}."
+        )
+        return yes or typer.confirm("Read them?")
+
+    engine = create_engine(settings.database_url, pool_pre_ping=True)
+    with _sources(settings, config, [*paid, *free]) as sources:
+        # The source that asks comes first, so that no price gets old while the question is open.
+        results = [
+            collect_now(engine, source, window=window, may_spend=ask, clock=utc_now) for source in sources
+        ]
+        boards = pull_boards(engine, [APPS[app_name](config.sport)], clock=utc_now)
+        _print_boards(boards)
+        _print_sources(results)
+        _print_usage(sources)
+    failed = any(result.failed for result in results) or any(board.error for board in boards)
+    if not any(result.pulls for result in results):
+        raise typer.Exit(1 if failed else 0)
+    now = utc_now()
+    rated = rate_app_lines(
+        engine, config, payouts, results, boards, [*fair_books, *shown_books], until=now + window
+    )
+    by_book = {
+        book: [item for item in chances if item.line.source == app_name]
+        for book, chances in rated.by_book.items()
+    }
+    typer.echo(f"{rated.logged} new ratings saved to the practice log.")
+    typer.echo("")
+    for line in books.describe(
+        books.sides(by_book, payouts[app_name], now),
+        fair_books=fair_books,
+        shown_books=shown_books,
+        minimum=config.comparison.minimum_value,
+        app=app_name,
+        timezone=config.timezone,
+        top=top,
+    ):
+        typer.echo(line)
+    if failed:
+        raise typer.Exit(1)
+
+
 @app.command("moves")
-def moves_command(config_path: ConfigPath = DEFAULT_CONFIG) -> None:
+def moves_command(
+    config_path: ConfigPath = DEFAULT_CONFIG, strategy_path: StrategyPath = DEFAULT_STRATEGY
+) -> None:
     """Mark each flagged leg by what the app did afterwards, and show how the flags have held up. Free."""
     config = CollectorConfig.load(config_path)
     engine = create_engine(load_settings().database_url, pool_pre_ping=True)
-    practice_moves.track(engine, minimum=config.comparison.minimum_value)
+    fair_books = Strategy.load(strategy_path).fair_books
+    practice_moves.track(engine, minimum=config.comparison.minimum_value, books=fair_books)
     with engine.connect() as connection:
         flags = practice_moves.load(connection)
     for line in practice_moves.describe(flags, config.timezone):

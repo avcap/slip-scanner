@@ -23,8 +23,15 @@ from slip_scanner.payouts import AppPayouts, Payouts
 from slip_scanner.pricing.odds import american_to_implied
 
 SELLERS = {
+    "ballybet": "Bally Bet",
+    "betmgm": "BetMGM",
+    "betonlineag": "BetOnline",
+    "betrivers": "BetRivers",
+    "bovada": "Bovada",
     "draftkings": "DraftKings",
+    "espnbet": "ESPN Bet",
     "fanduel": "FanDuel",
+    "hardrockbet": "Hard Rock",
     "pinnacle": "Pinnacle",
     "prizepicks": "PrizePicks",
     "sleeper": "Sleeper",

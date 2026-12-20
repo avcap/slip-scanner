@@ -40,6 +40,8 @@ class Strategy(BaseModel):
     max_stake_share: float = Field(gt=0, le=1)
     max_stake: Decimal = Field(gt=0)
     fair_books: tuple[str, ...] = Field(min_length=1)
+    # Books whose number is shown beside the fair books' and logged, and that never pass a leg.
+    shown_books: tuple[str, ...] = ()
     # By sport: how long `slip --keep-watching` keeps scanning.
     watch_minutes: dict[str, int]
     watch_every_minutes: int = Field(ge=1)

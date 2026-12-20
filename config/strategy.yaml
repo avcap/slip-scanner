@@ -9,6 +9,11 @@
 # Each night's grading keeps the books apart, to show which one to rely on. Founder, 2026-12-18.
 fair_books: [pinnacle, fanduel]
 
+# Books that are shown only: `books.sh --nfl` reads them from The Odds API, which costs credits, and only
+# when it is run. Each one's number is shown beside Pinnacle's and FanDuel's and goes to the practice log, so
+# the nightly grading shows how each book does. They never pass a leg. Founder, 2026-12-19.
+shown_books: [draftkings, betmgm, espnbet, hardrockbet, bovada, betonlineag, betrivers, ballybet]
+
 # When to scan for a slip to place: this long before the game starts, when lineups and injury news settle.
 # `bet.sh --keep-watching` scans again every `watch_every_minutes` for that long and lists the legs that pass
 # at every scan. It never stops early: lines keep moving. Founder, 2026-12-19.
