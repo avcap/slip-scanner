@@ -46,10 +46,12 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
       - run: pip install .
-      - if: ${{ !inputs.grade_only }}
+      # The automatic scans are turned off (founder, 2026-12-20): no tick reads prices or spends credits.
+      # To turn them back on, take `false &&` out of the two steps below.
+      - if: ${{ false && !inputs.grade_only }}
         run: slip-scanner collect
       # The NFL has its own settings, and is read the same way: 90 minutes before a kickoff, and in the last 5.
-      - if: ${{ !cancelled() && !inputs.grade_only }}
+      - if: ${{ false && !cancelled() && !inputs.grade_only }}
         run: slip-scanner collect --config config/nfl.yaml
       - if: ${{ inputs.everything && !inputs.grade_only }}
         run: slip-scanner compare
