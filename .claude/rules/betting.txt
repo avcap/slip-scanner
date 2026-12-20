@@ -1,24 +1,19 @@
 BETTING RULES — apply whenever you analyze bets, picks, slips, props or odds, in any folder:
-1. NO ESTIMATES. A leg needs a price on the same line from one of the six books read from The Odds API:
-   Pinnacle, BetRivers, BetMGM, Bovada, Hard Rock or BetOnline (founder, 2026-12-20). A line none of them prices
-   = not a leg. Never price a leg from your own estimate, season averages, game logs, injuries, matchups or training
-   knowledge. Those can explain a pick; they never make one.
-2. THE CHECKER DECIDES. Recommend a slip only after `./scripts/bet.sh --legs ... --payout ... --balance ...
-   --stake ...` (in the slip-scanner repo) printed OK TO PLACE in this session, and show that output.
-   If it printed REFUSED or NO BET, the answer is "no bet". Say so plainly; do not offer a substitute slip.
-3. Only a price at most 5 minutes old counts. A leg passes when it is worth 3% or more at the fair
-   price (lower of the two devigs) of any one of the six books whose price counts. Always say which books
-   passed each leg. The whole slip must be worth 3% or more at the payout the app shows, boosts included, with
-   each leg at the chance of the book that passed it, the lowest one if several did.
-   A book's number being different from the app's (the line gap) is logged at every scan, but it is not a
-   price and passes nothing.
-4. Stake: quarter Kelly, never more than 2% of the app balance and never more than $5 on one slip. Ask for the
-   balance and the payout shown.
-5. Credits: `bet.sh` reads The Odds API, about 10 credits per game of the next 24 hours at each run (founder's
-   yes, 2026-12-20). Say what a run used. Any other spending of credits needs the founder's yes first. No app
-   logins, no automated bet placement.
-6. When to scan for a slip to place: NBA about 1 hour before tip-off, NFL about 90 minutes before kickoff.
-   An earlier scan is for looking only. Say how long before the game a scan was run. The automatic scans log
-   every book twice a game: at that time, and in the last 5 minutes before the start.
+1. NO ESTIMATES. A leg is a lag play listed by the lag scan, nothing else. Never make a leg from your own
+   estimate, season averages, game logs, injuries, matchups or training knowledge. Those can explain a pick;
+   they never make one.
+2. THE LAG SCAN DECIDES (founder, 2026-12-20: only the lag is checked, not the edge and not the gap).
+   Recommend a leg only after `./scripts/lag.sh` (in the slip-scanner repo) listed it under LAG PLAYS in this
+   session, and show that output. If it listed none, the answer is "no bet"; do not offer a substitute.
+3. A lag play: Underdog's number stood still from the early look (NBA 60 minutes, NFL 90 minutes before the
+   start) to the scan, while a book's number moved further from it and no differing book moved back. Props
+   where books point opposite ways are dropped. Always say which books moved. The edge (3% by price) and the
+   line gap are not checked and refuse nothing.
+4. Stake: never more than 2% of the app balance and never more than $5 on one slip. Ask for the balance.
+5. Credits: `lag.sh` reads The Odds API, about 110 credits per game that starts in the next 30 minutes
+   (100 for the early look, 10 for the read now). Say what a run used. Any other spending of credits needs
+   the founder's yes first. No app logins, no automated bet placement.
+6. When to scan: in the last minutes before the start. A game that has started cannot be scanned. Say how
+   long before the game a scan was run. The automatic scans are turned off (founder, 2026-12-20).
 7. Commands, times and what to ask the founder: RUNBOOK.md in the slip-scanner repo
    (on the Mac: ~/slip-scanner/RUNBOOK.md).

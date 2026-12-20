@@ -1,5 +1,11 @@
 # Betting-day runbook
 
+**The lag scan decides (founder, 2026-12-20).** Only the lag is checked now, not the edge and not the gap.
+Run `./scripts/lag.sh` in the last minutes before a game: it lists the lag plays of every NBA and NFL game
+that starts in the next 30 minutes (`./scripts/lag.sh 15` for the next 15). About 110 credits per game.
+`./scripts/lag.sh 30 list` only lists those games and is free. The automatic scans are turned off. The edge
+checker below (`bet.sh`) still works but no longer decides anything.
+
 Prices come from The Odds API, which costs credits: one read has six books at the same moment (Pinnacle,
 BetRivers, BetMGM, Bovada, Hard Rock, BetOnline), each price about a minute old. `bet.sh` costs about 10 credits
 per game of the next 24 hours at every run, and says how many are left. The apps and ESPN are free. Pinnacle's
