@@ -3,16 +3,16 @@ sport: basketball_nba
 timezone: America/New_York
 
 # Where odds come from. Every book and market listed is stored.
-# The Odds API, which charges credits, is not read for the NBA: both books below are free, and it sold only
-# their points. Founder, 2026-12-18.
+# The Odds API, which charges credits: one read has all six books at the same moment, each price about a minute
+# old. Pinnacle's own free site is no longer read, because its prices were up to 15 minutes old, and FanDuel's
+# is not among the six. Founder, 2026-12-20.
 sources:
-  # Read from each book's public website data. Free.
-  # Each book is asked only for the stats it posts: Pinnacle has no steals, blocks or two-stat totals.
-  pinnacle:
-    books: [pinnacle]
-    markets: [player_points, player_rebounds, player_assists, player_points_rebounds_assists, player_threes]
-  fanduel:
-    books: [fanduel]
+  the_odds_api:
+    # The plan's monthly allowance. The collector stops before a call that would reach it.
+    # One game costs 1 credit per stat per read, for up to 10 books: 10 credits here.
+    monthly_credits: 20000
+    # The five books that did best against Underdog's numbers on 6 and 13 Dec, and Pinnacle.
+    books: [pinnacle, betrivers, betmgm, bovada, hardrockbet, betonlineag]
     markets:
       - player_points
       - player_rebounds
@@ -28,15 +28,15 @@ sources:
 # Pick'em apps whose board is stored each time a pull below has games due. Free.
 apps: [underdog, sleeper, prizepicks]
 
-# Each source pulls each game once per entry. A game whose props are not posted yet costs nothing and is
-# retried while its pull is still due.
+# Each source pulls each game once per entry: two scans a game. A game whose props are not posted yet costs
+# nothing and is retried while its pull is still due. When a game is first reached inside the late scan's
+# time, only the late scan is read. Founder, 2026-12-20.
 pulls:
-  morning:
-    from: "10:00"
-    until: "12:00"
-  closing:
+  early:
     # An hour before tip-off, when starting lineups firm up. Founder, 2026-12-18.
     minutes_before_tip: 60
+  late:
+    minutes_before_tip: 5
 
 # After each pull, every price is compared with the fair book's, which is taken as the true price.
 comparison:
@@ -45,8 +45,8 @@ comparison:
   # log has enough graded bets to choose better.
   minimum_value: 0.03
 
-# `picks.sh --watch` reads these apps every 30 seconds, which is how long Sleeper's answer is cached, and every
-# book and app every 2 minutes.
+# `picks.sh --watch` is turned off while every source charges credits: it read every book every 2 minutes.
+# Founder, 2026-12-20. These settings are what it used.
 watch:
   apps: [underdog, sleeper]
   every_seconds: 30

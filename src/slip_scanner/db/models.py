@@ -350,6 +350,56 @@ class LineFlag(Base):
     result: Mapped[str] = mapped_column(server_default="pending")
 
 
+class LineGap(Base):
+    """A book's number for a prop beside the app's, at one scan before the game. A strategy of its own.
+
+    One row for each prop, book and scan. When the numbers differ, `side` is the side of the app's number that
+    the book's number favours. Like LineFlag, it names everything in words and links to no other row.
+    """
+
+    __tablename__ = "line_gap"
+    __table_args__ = (
+        UniqueConstraint(
+            "game_id", "player_alias_id", "stat_alias_id", "book", "scan", name="uq_line_gap_prop_book_scan"
+        ),
+        CheckConstraint("side IN ('over', 'under')", name="side"),
+        CheckConstraint(
+            "result IN ('pending', 'won', 'lost', 'push', 'same', 'void', 'not_found')", name="result"
+        ),
+    )
+
+    id: Mapped[Id]
+    app: Mapped[str]
+    book: Mapped[str]
+    # Which look this is: the name of the collector's pull that read both numbers, like early or late, or
+    # `last` for the numbers as they last stood before the game, whoever read them.
+    scan: Mapped[str] = mapped_column(server_default="last")
+    # The app's own game, player and stat.
+    game_id: Mapped[int] = mapped_column(BigInteger)
+    player_alias_id: Mapped[int] = mapped_column(BigInteger)
+    stat_alias_id: Mapped[int] = mapped_column(BigInteger)
+    home_team: Mapped[str]
+    away_team: Mapped[str]
+    starts_at: Mapped[Timestamp] = mapped_column(index=True)
+    player: Mapped[str]
+    # The market, like player_points.
+    stat: Mapped[str]
+    app_line: Mapped[Line]
+    # The book's main number: of the numbers it offers, the one priced closest to even.
+    book_line: Mapped[Line]
+    # In points: the book's number minus the app's. 0 when they are the same.
+    difference: Mapped[Line]
+    over_price: Mapped[int]
+    under_price: Mapped[int]
+    # When that number and price of the book's were first saved.
+    book_seen_at: Mapped[Timestamp]
+    # Under when the app's number is higher than the book's, over when it is lower, null when the same.
+    side: Mapped[str | None]
+    actual_value: Mapped[int | None]
+    # won, lost or push: how `side` came out at the app's number. same: graded, and the numbers were the same.
+    result: Mapped[str] = mapped_column(server_default="pending")
+
+
 class BoardImport(Base):
     """One reading of an app's board, whether or not any line had changed."""
 

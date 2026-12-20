@@ -6,17 +6,18 @@
 
 # The books whose fair price can pass a leg. A leg needs a price from one of them on the same line: no
 # estimates. It passes when it is worth the minimum by any of them whose price is fresh, and it says which.
-# Each night's grading keeps the books apart, to show which one to rely on. Founder, 2026-12-18.
-fair_books: [pinnacle, fanduel]
+# Each night's grading keeps the books apart, to show which one to rely on. All six are read from The Odds
+# API in one read. Founder, 2026-12-20.
+fair_books: [pinnacle, betrivers, betmgm, bovada, hardrockbet, betonlineag]
 
-# Books that are shown only: `books.sh --nfl` reads them from The Odds API, which costs credits, and only
-# when it is run. Each one's number is shown beside Pinnacle's and FanDuel's and goes to the practice log, so
-# the nightly grading shows how each book does. They never pass a leg. Founder, 2026-12-19.
-shown_books: [draftkings, betmgm, espnbet, hardrockbet, bovada, betonlineag, betrivers, ballybet]
+# Books that are shown only: `books.sh --nfl` reads them in the same read as the fair books, 10 books for the
+# price of 6. Each one's number is shown beside the fair books' and goes to the practice log, so the nightly
+# grading shows how each book does. They never pass a leg. Founder, 2026-12-19.
+shown_books: [fanduel, draftkings, espnbet, ballybet]
 
 # When to scan for a slip to place: this long before the game starts, when lineups and injury news settle.
-# `bet.sh --keep-watching` scans again every `watch_every_minutes` for that long and lists the legs that pass
-# at every scan. It never stops early: lines keep moving. Founder, 2026-12-19.
+# `bet.sh --keep-watching` scanned again every `watch_every_minutes` for that long. It is turned off while the
+# fair books cost credits: every scan would cost a full read. Founder, 2026-12-20.
 watch_minutes:
   basketball_nba: 60
   americanfootball_nfl: 90

@@ -687,10 +687,14 @@ def test_the_odds_api_needs_a_key(monkeypatch):
     assert "ODDS_API_KEY is not set" in result.output
 
 
-def test_the_nba_record_keeping_reads_no_source_that_charges():
-    real = CollectorConfig.load(Path(__file__).parents[1] / "config" / "collector.yaml")
-    assert [name for name, source in real.sources.items() if source.monthly_credits is not None] == []
-    assert set(real.sources) == {"pinnacle", "fanduel"}
+@pytest.mark.parametrize(("name", "early"), [("collector.yaml", 60), ("nfl.yaml", 90)])
+def test_the_real_settings_read_six_books_from_the_odds_api_at_two_scans(name, early):
+    real = CollectorConfig.load(Path(__file__).parents[1] / "config" / name)
+    assert set(real.sources) == {"the_odds_api"}
+    source = real.sources["the_odds_api"]
+    assert set(source.books) == {"pinnacle", "betrivers", "betmgm", "bovada", "hardrockbet", "betonlineag"}
+    assert len(source.markets) == 10
+    assert {pull: item.minutes_before_tip for pull, item in real.pulls.items()} == {"early": early, "late": 5}
 
 
 def test_failures_lists_the_failed_reads_with_the_game_the_site_and_the_reason(clean_engine, run_cli):

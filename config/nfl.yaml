@@ -3,11 +3,12 @@ sport: americanfootball_nfl
 timezone: America/New_York
 
 sources:
-  # Pinnacle has the most props, so its list is the longest. Touchdowns are left out: the sites do not count the
-  # same ones, and the sportsbooks only offer the over.
-  pinnacle:
-    books: [pinnacle]
-    markets: &all
+  # The Odds API, 10 credits per game per read. Touchdowns are left out: the sites do not count the same ones,
+  # and the sportsbooks only offer the over. Founder, 2026-12-20.
+  the_odds_api:
+    monthly_credits: 20000
+    books: [pinnacle, betrivers, betmgm, bovada, hardrockbet, betonlineag]
+    markets:
       - player_pass_yds
       - player_pass_completions
       - player_pass_attempts
@@ -18,21 +19,14 @@ sources:
       - player_receptions
       - player_reception_yds
       - player_field_goals
-  fanduel:
-    books: [fanduel]
-    markets: [player_pass_yds, player_pass_tds, player_rush_yds, player_receptions, player_reception_yds]
-  # DraftKings' own site refuses to be read by a program. This costs 10 credits per game, so it is only read when
-  # asked for with --draftkings, for games in the next 24 hours.
-  the_odds_api:
-    monthly_credits: 500
-    books: [draftkings]
-    markets: *all
 
 apps: [underdog, sleeper, prizepicks]
 
 pulls:
-  closing:
+  early:
     minutes_before_tip: 90
+  late:
+    minutes_before_tip: 5
 
 comparison:
   fair_book: pinnacle

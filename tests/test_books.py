@@ -151,7 +151,7 @@ class Site:
 def run(clean_engine, monkeypatch, tmp_path):
     monkeypatch.setenv("DATABASE_URL", clean_engine.url.render_as_string(hide_password=False))
     monkeypatch.setenv("ODDS_API_KEY", "")
-    config = yaml.safe_load((ROOT / "config" / "collector.yaml").read_text())
+    config = yaml.safe_load((ROOT / "tests" / "config" / "collector.yaml").read_text())
     config["sources"]["the_odds_api"] = {
         "monthly_credits": 500,
         "books": ["draftkings"],
@@ -159,7 +159,7 @@ def run(clean_engine, monkeypatch, tmp_path):
     }
     config_file = tmp_path / "collector.yaml"
     config_file.write_text(yaml.safe_dump(config))
-    strategy = yaml.safe_load((ROOT / "config" / "strategy.yaml").read_text())
+    strategy = yaml.safe_load((ROOT / "tests" / "config" / "strategy.yaml").read_text())
     strategy["shown_books"] = ["draftkings", "betmgm"]
     strategy_file = tmp_path / "strategy.yaml"
     strategy_file.write_text(yaml.safe_dump(strategy))

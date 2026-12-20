@@ -76,7 +76,10 @@ def run(clean_engine, monkeypatch):
         monkeypatch.setattr(cli, "APPS", apps)
         monkeypatch.setattr(cli, "Espn", lambda sport: Site("espn", error=errors.get("espn")))
         monkeypatch.setattr(cli, "utc_now", lambda: now)
-        return CliRunner().invoke(cli.app, [command, *options, "--config", str(CONFIG_FILE)], input=typed)
+        files = ["--config", str(CONFIG_FILE)]
+        if command in ("collect", "compare", "moves", "gaps"):
+            files += ["--strategy", str(CONFIG_FILE.parent / "config" / "strategy.yaml")]
+        return CliRunner().invoke(cli.app, [command, *options, *files], input=typed)
 
     return run
 
