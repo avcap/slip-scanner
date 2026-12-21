@@ -400,6 +400,80 @@ class LineGap(Base):
     result: Mapped[str] = mapped_column(server_default="pending")
 
 
+class LagRead(Base):
+    """One prop at one look of the lag watch: the app's number and payouts beside each book's main number.
+
+    The record of everything the watch read, so a lag play can be checked against the numbers it came from.
+    Like LineGap, it names everything in words and links to no other row.
+    """
+
+    __tablename__ = "lag_read"
+    __table_args__ = (
+        UniqueConstraint("read_at", "sport", "home_team", "player_key", "stat", name="uq_lag_read_look_prop"),
+    )
+
+    id: Mapped[Id]
+    read_at: Mapped[Timestamp] = mapped_column(index=True)
+    sport: Mapped[str]
+    home_team: Mapped[str]
+    away_team: Mapped[str]
+    starts_at: Mapped[Timestamp]
+    # The player's name with only its letters, which is how the watch matches a book's player to the app's.
+    player_key: Mapped[str]
+    # The market, like player_points.
+    stat: Mapped[str]
+    app: Mapped[str]
+    # Null when the app had no single number up for the prop at this look.
+    app_line: Mapped[Line | None]
+    app_over_pays: Mapped[Multiplier | None]
+    app_under_pays: Mapped[Multiplier | None]
+    # Each book's main number: {"bovada": "24.5", ...}.
+    book_lines: Mapped[dict[str, Any]] = mapped_column(JSONB)
+
+
+class LagPlay(Base):
+    """A lag play the watch found at one look: a book moved further from the app's number, the app did not.
+
+    One row for each look that listed it, so the same pick can have several rows. Graded after the game.
+    """
+
+    __tablename__ = "lag_play"
+    __table_args__ = (
+        UniqueConstraint(
+            "found_at", "sport", "home_team", "player_key", "stat", "side", name="uq_lag_play_look_pick"
+        ),
+        CheckConstraint("side IN ('over', 'under')", name="side"),
+        CheckConstraint("result IN ('pending', 'won', 'lost', 'did_not_play', 'not_found')", name="result"),
+    )
+
+    id: Mapped[Id]
+    found_at: Mapped[Timestamp] = mapped_column(index=True)
+    sport: Mapped[str]
+    home_team: Mapped[str]
+    away_team: Mapped[str]
+    starts_at: Mapped[Timestamp] = mapped_column(index=True)
+    player: Mapped[str]
+    player_key: Mapped[str]
+    stat: Mapped[str]
+    app: Mapped[str]
+    side: Mapped[str]
+    app_line: Mapped[Line]
+    # What the app paid on each side when the play was found. Null when it was not saved or not offered.
+    app_over_pays: Mapped[Multiplier | None]
+    app_under_pays: Mapped[Multiplier | None]
+    # The books that moved further from the app's number in this look: [[book, from, to], ...].
+    moved: Mapped[list[Any]] = mapped_column(JSONB)
+    # The books already past the app's number that did not move: [[book, number], ...].
+    others: Mapped[list[Any]] = mapped_column(JSONB)
+    # The books on the app's own number: [book, ...]. Null when it was not saved.
+    same: Mapped[list[Any] | None] = mapped_column(JSONB)
+    # watch, or rebuilt when the row was copied from the watch's printed report.
+    origin: Mapped[str] = mapped_column(server_default="watch")
+    actual_value: Mapped[int | None]
+    result: Mapped[str] = mapped_column(server_default="pending")
+    graded_at: Mapped[Timestamp | None]
+
+
 class BoardImport(Base):
     """One reading of an app's board, whether or not any line had changed."""
 

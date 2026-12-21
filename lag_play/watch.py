@@ -24,7 +24,9 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import httpx
+from sqlalchemy import create_engine
 
+from slip_scanner import lag_log
 from slip_scanner.collector.underdog import Underdog
 from slip_scanner.comparison.text import STAT_NAMES
 from slip_scanner.config import load_settings
@@ -229,6 +231,8 @@ def run() -> int:
     secret = load_settings().odds_api_key
     key = secret.get_secret_value() if hasattr(secret, "get_secret_value") else secret
     client = httpx.Client(timeout=60)
+    # The live database: every look and every lag play is saved there (founder, 2026-12-20).
+    engine = create_engine(load_settings().database_url, pool_pre_ping=True)
     state_file = DATA / f"watch-{sport}.json"
     state = json.loads(state_file.read_text()) if state_file.exists() else {}
     state.setdefault("underdog", {})  # prop by home team -> [number, since when]
@@ -284,15 +288,15 @@ def run() -> int:
             )
             numbers = main_numbers(data, books)  # type: ignore[arg-type]
             state["looks"][game["id"]] = {"at": iso(now), "numbers": numbers}
-            if not last or board is None:
-                continue
+            found: list[dict] = []
             # Underdog's numbers that have stood still since before the earlier look.
             still = {
                 prop: line
                 for prop, (line, since) in state["underdog"].get(game["home_team"], {}).items()
-                if when(since) < when(last["at"])
+                if last and when(since) < when(last["at"])
             }
-            for play in lag_plays(last["numbers"], numbers, still):
+            plays = lag_plays(last["numbers"], numbers, still) if last and board is not None else []
+            for play in plays:
                 mark = f"{game['id']}|{play['prop']}|{play['side']}|{play['line']}|{play['moved']}"
                 if mark not in state["told"]:
                     state["told"].append(mark)
@@ -321,6 +325,30 @@ def run() -> int:
                             "under_pays": under_pays,
                         }
                         log.write(json.dumps(saved) + "\n")
+                    found.append(saved)
+            home, away = game["home_team"], game["away_team"]
+            mine = (board or {}).get(home, {})
+            try:
+                with engine.begin() as connection:
+                    lag_log.save_look(
+                        connection,
+                        read_at=now.replace(microsecond=0),
+                        sport=sport,
+                        home_team=home,
+                        away_team=away,
+                        starts_at=start,
+                        book_lines=numbers,
+                        app_lines=mine,
+                        app_pays={prop: PAYS[(home, prop, line)] for prop, line in mine.items()},
+                    )
+                    for saved in found:
+                        lag_log.save_play(connection, saved, home_team=home, away_team=away)
+            except Exception as error:  # noqa: BLE001 - the watch keeps going; the file still has the plays
+                print(
+                    f"{clock(now)}: THE DATABASE DID NOT TAKE THIS LOOK ({type(error).__name__}). "
+                    "The plays are in the file.",
+                    flush=True,
+                )
         state_file.write_text(json.dumps(state))
         if new:
             print(
