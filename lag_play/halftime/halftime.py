@@ -14,7 +14,7 @@ What it does while it runs:
     differing books all point the same way, and Underdog's number has not changed since the earlier look.
   - The add-on's "Scan now" button does one look of one game at once, half-time or not.
 
-  .venv/bin/python lag_play/halftime/halftime.py [--every 300] [--markets a,b] [--books a,b]
+  .venv/bin/python lag_play/halftime/halftime.py [--every 180] [--markets a,b] [--books a,b]
       [--max-credits 150]
 """
 
@@ -391,7 +391,7 @@ def serve(scanner: Scanner) -> ThreadingHTTPServer:
 
 def run() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--every", type=int, default=300)
+    parser.add_argument("--every", type=int, default=180)
     parser.add_argument("--markets", default="")
     parser.add_argument("--books", default="")
     parser.add_argument("--max-credits", type=int, default=150)

@@ -24,8 +24,8 @@ never clicks, picks or places anything, and it sends nothing to Underdog.
 ## What it costs
 
 ESPN and the Underdog copy are free. Each look at the books costs 1 Odds API credit for each stat type: 5
-credits a look with the five stat types. At the default of a look every 5 minutes, a half-time is about 15
-credits a game. A run stops spending at 150 credits.
+credits a look with the five stat types. At the default of a look every 3 minutes (founder, 2026-12-20), a
+half-time is about 25 credits a game. A run stops spending at 150 credits.
 
 ## What it saves
 

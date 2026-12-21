@@ -12,7 +12,8 @@ BETTING RULES — apply whenever you analyze bets, picks, slips, props or odds, 
 4. Stake: never more than 2% of the app balance and never more than $5 on one slip. Ask for the balance.
 5. Credits: `lag.sh` reads The Odds API, about 110 credits per game that starts in the next 30 minutes
    (100 for the early look, 10 for the read now). Say what a run used. Any other spending of credits needs
-   the founder's yes first. No app logins, no automated bet placement.
+   the founder's yes first. Reading Underdog from the founder's signed-in browser is allowed (founder,
+   2026-12-20); no automated bet placement.
 6. When to scan: in the last minutes before the start. A game that has started cannot be scanned. Say how
    long before the game a scan was run. The automatic scans are turned off (founder, 2026-12-20).
 7. Commands, times and what to ask the founder: RUNBOOK.md in the slip-scanner repo
