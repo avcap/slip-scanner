@@ -47,10 +47,17 @@ def load(d):
     return books, names, upd
 def main_(rungs): return min(rungs, key=lambda l: (abs(devig(rungs[l]["over"], rungs[l]["under"], DevigMethod.MULTIPLICATIVE)[0] - 0.5), l))
 def two(b, pk): return {l: p for l, p in b.get(pk, {}).items() if "over" in p and "under" in p}
-rows = []; stats = defaultdict(int)
+rows = []; plays = []; stats = defaultdict(int)
 for e in events:
     ct = T(e["commence_time"]); game = f"{e['away_team']} at {e['home_team']}"
     fa = f"{D}/{sport}-{e['id']}-early.json"
+    if mode == "early":
+        # Save the early look from a live read now (10 credits), so the later scan needs no history pull (100).
+        if not os.path.exists(fa):
+            d, rem = api(f"/sports/{sport}/events/{e['id']}/odds", {"markets": MARKETS[sport], "bookmakers": BOOKS, "oddsFormat": "american"})
+            json.dump({"timestamp": iso(datetime.now(UTC)), "data": d}, open(fa, "w"))
+            print(f"{game}: early look saved, credits left {rem}")
+        continue
     if not os.path.exists(fa):
         d, rem = api(f"/historical/sports/{sport}/events/{e['id']}/odds", {"date": iso(ct - timedelta(minutes=BEFORE[sport])), "markets": MARKETS[sport], "bookmakers": BOOKS, "oddsFormat": "american"})
         json.dump(d, open(fa, "w"))
@@ -93,6 +100,23 @@ for e in events:
         for b in same:
             if b in mv: parts.append(f"{NAME[b]} early {pr(mv[b][1], mv[b][2])} stamp {eu[b, pk][11:19]} -> now {pr(ok[b][0], ok[b][1])} stamp {nu[b, pk][11:19]}" + (" MOVED" if mv[b][0] > 0 else " same"))
             else: parts.append(f"{NAME[b]} early none -> now {pr(ok[b][0], ok[b][1])} stamp {nu[b, pk][11:19]}")
+        plays.append((ct, game, name, pk[1], side, line, [(NAME[b], mv[b][1], ok[b][0]) for b in same if b in mv and mv[b][0] > 0], [(NAME[b], ok[b][0]) for b in same if not (b in mv and mv[b][0] > 0)]))
         rows.append(f"{game} | start {e['commence_time'][11:16]} | {name} | {pk[1].replace('player_', '')} | {side.upper()} | Underdog {line} (early stamp {eu['underdog', pk][11:19]}, now stamp {nu['underdog', pk][11:19]}) | " + "; ".join(parts) + f" | Pinnacle edge {edge('pinnacle')} | FanDuel edge {edge('fanduel')}")
+from zoneinfo import ZoneInfo
+from slip_scanner.comparison.text import STAT_NAMES
+ET = ZoneInfo("America/New_York")
+def num(x): return f"{x.normalize():f}"
+def clock(t): return t.astimezone(ET).strftime("%-I:%M %p")
+if mode == "early": print(f"credits used this run: {spent}"); sys.exit()
+print()
+print(f"LAG PLAYS: {len(plays)}. Underdog's number stood still since the early look while a book's number")
+print("moved further from it and none moved back. Scanned at " + clock(now) + " ET.")
+for ct, game, name, market, side, line, moved, others in sorted(plays):
+    print(f"  {name} {STAT_NAMES.get(market, market.replace('player_', ''))}: {side.upper()} {num(line)} on Underdog.")
+    print(f"      {game}, starts {clock(ct)} ET, scanned {max(0, round((ct - now).total_seconds() / 60))} minutes before.")
+    print("      Moved away: " + "; ".join(f"{b} {num(was)} to {num(to)}" for b, was, to in moved) + ".")
+    if others: print("      Also different, did not move: " + "; ".join(f"{b} {num(to)}" for b, to in others) + ".")
+if not plays: print("  None.")
+print("Stake: never more than $5 on one slip and never more than 2% of the app balance.")
 print(); print(dict(stats)); print(f"credits used this run: {spent}"); print()
 for r in sorted(rows): print(r)

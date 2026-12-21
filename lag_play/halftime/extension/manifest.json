@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "Slip scanner: Underdog reader",
+  "version": "1.0",
+  "description": "Copies the Underdog numbers this browser already loads to the half-time scanner on this computer. It never clicks, picks or places anything.",
+  "permissions": ["tabs"],
+  "host_permissions": ["http://127.0.0.1:8765/*"],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_popup": "popup.html", "default_title": "Half-time lag scan" },
+  "content_scripts": [
+    {
+      "matches": ["https://*.underdogfantasy.com/*", "https://*.underdogsports.com/*"],
+      "js": ["page.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://*.underdogfantasy.com/*", "https://*.underdogsports.com/*"],
+      "js": ["relay.js"],
+      "run_at": "document_start"
+    }
+  ]
+}
