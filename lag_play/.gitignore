@@ -2,3 +2,6 @@
 data/watch-*.json
 # What the half-time scan copied from the founder's own browser: never committed.
 data/halftime/
+
+# The watch's reads, plays and grades: data, kept out of GitHub (founder, 2026-12-20).
+data/*
