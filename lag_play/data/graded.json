@@ -1,0 +1,983 @@
+[
+ {
+  "at": "2026-12-20T22:15:00Z",
+  "sport": "basketball_nba",
+  "player": "Bam Adebayo",
+  "market": "player_threes",
+  "prop": "bamadebayo|player_threes",
+  "side": "under",
+  "line": "1.5",
+  "moved": [
+   [
+    "bovada",
+    "1.5",
+    "0.5"
+   ]
+  ],
+  "others": [
+   [
+    "betrivers",
+    "0.5"
+   ]
+  ],
+  "source": "rebuilt from the watch's printed output",
+  "game": "Sacramento Kings at Miami Heat",
+  "starts": "2026-12-20T23:10:00Z",
+  "books": 2,
+  "first_at": "2026-12-20T22:15:00Z",
+  "result": "game not finished"
+ },
+ {
+  "at": "2026-12-20T22:15:00Z",
+  "sport": "basketball_nba",
+  "player": "Darius Acuff Jr.",
+  "market": "player_points",
+  "prop": "dariusacuff|player_points",
+  "side": "under",
+  "line": "24.5",
+  "moved": [
+   [
+    "bovada",
+    "24.5",
+    "23.5"
+   ]
+  ],
+  "others": [
+   [
+    "betrivers",
+    "23.5"
+   ],
+   [
+    "hardrockbet",
+    "23.5"
+   ]
+  ],
+  "source": "rebuilt from the watch's printed output",
+  "game": "Sacramento Kings at Miami Heat",
+  "starts": "2026-12-20T23:10:00Z",
+  "books": 3,
+  "first_at": "2026-12-20T22:15:00Z",
+  "result": "game not finished"
+ },
+ {
+  "at": "2026-12-20T22:46:00Z",
+  "sport": "basketball_nba",
+  "player": "Brice Sensabaugh",
+  "market": "player_points_rebounds_assists",
+  "prop": "bricesensabaugh|player_points_rebounds_assists",
+  "side": "under",
+  "line": "19.5",
+  "moved": [
+   [
+    "bovada",
+    "16.5",
+    "15.5"
+   ]
+  ],
+  "others": [
+   [
+    "betrivers",
+    "16.5"
+   ],
+   [
+    "hardrockbet",
+    "16.5"
+   ]
+  ],
+  "source": "rebuilt from the watch's printed output",
+  "game": "Utah Jazz at Cleveland Cavaliers",
+  "starts": "2026-12-20T23:10:00Z",
+  "books": 3,
+  "first_at": "2026-12-20T22:20:00Z",
+  "result": "game not finished"
+ },
+ {
+  "at": "2026-12-20T22:20:00Z",
+  "sport": "basketball_nba",
+  "player": "Giannis Antetokounmpo",
+  "market": "player_assists",
+  "prop": "giannisantetokounmpo|player_assists",
+  "side": "under",
+  "line": "5.5",
+  "moved": [
+   [
+    "betrivers",
+    "5.5",
+    "4.5"
+   ],
+   [
+    "bovada",
+    "5.5",
+    "4.5"
+   ]
+  ],
+  "others": [],
+  "source": "rebuilt from the watch's printed output",
+  "game": "Sacramento Kings at Miami Heat",
+  "starts": "2026-12-20T23:10:00Z",
+  "books": 2,
+  "first_at": "2026-12-20T22:20:00Z",
+  "result": "game not finished"
+ },
+ {
+  "at": "2026-12-20T22:20:00Z",
+  "sport": "basketball_nba",
+  "player": "Domantas Sabonis",
+  "market": "player_points",
+  "prop": "domantassabonis|player_points",
+  "side": "over",
+  "line": "12.5",
+  "moved": [
+   [
+    "betrivers",
+    "12.5",
+    "13.5"
+   ]
+  ],
+  "others": [],
+  "source": "rebuilt from the watch's printed output",
+  "game": "Sacramento Kings at Miami Heat",
+  "starts": "2026-12-20T23:10:00Z",
+  "books": 1,
+  "first_at": "2026-12-20T22:20:00Z",
+  "result": "game not finished"
+ },
+ {
+  "at": "2026-12-20T22:20:00Z",
+  "sport": "basketball_nba",
+  "player": "Bam Adebayo",
+  "market": "player_points",
+  "prop": "bamadebayo|player_points",
+  "side": "under",
+  "line": "19.5",
+  "moved": [
+   [
+    "bovada",
+    "19.5",
+    "18.5"
+   ]
+  ],
+  "others": [],
+  "source": "rebuilt from the watch's printed output",
+  "game": "Sacramento Kings at Miami Heat",
+  "starts": "2026-12-20T23:10:00Z",
+  "books": 1,
+  "first_at": "2026-12-20T22:20:00Z",
+  "result": "game not finished"
+ },
+ {
+  "at": "2026-12-20T22:25:00Z",
+  "sport": "basketball_nba",
+  "player": "Pelle Larsson",
+  "market": "player_points_rebounds_assists",
+  "prop": "pellelarsson|player_points_rebounds_assists",
+  "side": "over",
+  "line": "16.5",
+  "moved": [
+   [
+    "bovada",
+    "16.5",
+    "17.5"
+   ]
+  ],
+  "others": [
+   [
+    "betrivers",
+    "17.5"
+   ]
+  ],
+  "source": "rebuilt from the watch's printed output",
+  "game": "Sacramento Kings at Miami Heat",
+  "starts": "2026-12-20T23:10:00Z",
+  "books": 2,
+  "first_at": "2026-12-20T22:20:00Z",
+  "result": "game not finished"
+ },
+ {
+  "at": "2026-12-20T22:20:00Z",
+  "sport": "basketball_nba",
+  "player": "Pelle Larsson",
+  "market": "player_rebounds",
+  "prop": "pellelarsson|player_rebounds",
+  "side": "over",
+  "line": "2.5",
+  "moved": [
+   [
+    "betrivers",
+    "2.5",
+    "3.5"
+   ]
+  ],
+  "others": [
+   [
+    "bovada",
+    "3.5"
+   ]
+  ],
+  "source": "rebuilt from the watch's printed output",
+  "game": "Sacramento Kings at Miami Heat",
+  "starts": "2026-12-20T23:10:00Z",
+  "books": 2,
+  "first_at": "2026-12-20T22:20:00Z",
+  "result": "game not finished"
+ },
+ {
+  "at": "2026-12-20T22:25:00Z",
+  "sport": "basketball_nba",
+  "player": "Brice Sensabaugh",
+  "market": "player_points",
+  "prop": "bricesensabaugh|player_points",
+  "side": "over",
+  "line": "10.5",
+  "moved": [
+   [
+    "bovada",
+    "10.5",
+    "11.5"
+   ]
+  ],
+  "others": [
+   [
+    "betrivers",
+    "11.5"
+   ],
+   [
+    "betmgm",
+    "11.5"
+   ]
+  ],
+  "source": "rebuilt from the watch's printed output",
+  "game": "Utah Jazz at Cleveland Cavaliers",
+  "starts": "2026-12-20T23:10:00Z",
+  "books": 3,
+  "first_at": "2026-12-20T22:25:00Z",
+  "result": "game not finished"
+ },
+ {
+  "at": "2026-12-20T22:25:00Z",
+  "sport": "basketball_nba",
+  "player": "Jaxson Hayes",
+  "market": "player_rebounds",
+  "prop": "jaxsonhayes|player_rebounds",
+  "side": "under",
+  "line": "5.5",
+  "moved": [
+   [
+    "bovada",
+    "5.5",
+    "4.5"
+   ]
+  ],
+  "others": [
+   [
+    "betrivers",
+    "4.5"
+   ],
+   [
+    "hardrockbet",
+    "4.5"
+   ]
+  ],
+  "source": "rebuilt from the watch's printed output",
+  "game": "Utah Jazz at Cleveland Cavaliers",
+  "starts": "2026-12-20T23:10:00Z",
+  "books": 3,
+  "first_at": "2026-12-20T22:25:00Z",
+  "result": "game not finished"
+ },
+ {
+  "at": "2026-12-20T22:25:00Z",
+  "sport": "basketball_nba",
+  "player": "Giannis Antetokounmpo",
+  "market": "player_rebounds",
+  "prop": "giannisantetokounmpo|player_rebounds",
+  "side": "under",
+  "line": "12.5",
+  "moved": [
+   [
+    "betmgm",
+    "12.5",
+    "11.5"
+   ]
+  ],
+  "others": [
+   [
+    "bovada",
+    "11.5"
+   ]
+  ],
+  "source": "rebuilt from the watch's printed output",
+  "game": "Sacramento Kings at Miami Heat",
+  "starts": "2026-12-20T23:10:00Z",
+  "books": 2,
+  "first_at": "2026-12-20T22:25:00Z",
+  "result": "game not finished"
+ },
+ {
+  "at": "2026-12-20T22:25:00Z",
+  "sport": "basketball_nba",
+  "player": "Klay Thompson",
+  "market": "player_points",
+  "prop": "klaythompson|player_points",
+  "side": "over",
+  "line": "13.5",
+  "moved": [
+   [
+    "betrivers",
+    "13.5",
+    "14.5"
+   ]
+  ],
+  "others": [
+   [
+    "hardrockbet",
+    "14.5"
+   ]
+  ],
+  "source": "rebuilt from the watch's printed output",
+  "game": "Sacramento Kings at Miami Heat",
+  "starts": "2026-12-20T23:10:00Z",
+  "books": 2,
+  "first_at": "2026-12-20T22:25:00Z",
+  "result": "game not finished"
+ },
+ {
+  "at": "2026-12-20T22:25:00Z",
+  "sport": "basketball_nba",
+  "player": "De'Andre Hunter",
+  "market": "player_threes",
+  "prop": "deandrehunter|player_threes",
+  "side": "over",
+  "line": "1.5",
+  "moved": [
+   [
+    "bovada",
+    "1.5",
+    "2.5"
+   ]
+  ],
+  "others": [],
+  "source": "rebuilt from the watch's printed output",
+  "game": "Sacramento Kings at Miami Heat",
+  "starts": "2026-12-20T23:10:00Z",
+  "books": 1,
+  "first_at": "2026-12-20T22:25:00Z",
+  "result": "game not finished"
+ },
+ {
+  "at": "2026-12-20T22:25:00Z",
+  "sport": "basketball_nba",
+  "player": "Bobby Portis",
+  "market": "player_points",
+  "prop": "bobbyportis|player_points",
+  "side": "under",
+  "line": "7.5",
+  "moved": [
+   [
+    "betrivers",
+    "7.5",
+    "6.5"
+   ]
+  ],
+  "others": [],
+  "source": "rebuilt from the watch's printed output",
+  "game": "Sacramento Kings at Miami Heat",
+  "starts": "2026-12-20T23:10:00Z",
+  "books": 1,
+  "first_at": "2026-12-20T22:25:00Z",
+  "result": "game not finished"
+ },
+ {
+  "at": "2026-12-20T22:57:00Z",
+  "sport": "basketball_nba",
+  "player": "Davion Mitchell",
+  "market": "player_assists",
+  "prop": "davionmitchell|player_assists",
+  "side": "under",
+  "line": "8.5",
+  "moved": [
+   [
+    "bovada",
+    "8.5",
+    "7.5"
+   ]
+  ],
+  "others": [
+   [
+    "betmgm",
+    "7.5"
+   ]
+  ],
+  "source": "rebuilt from the watch's printed output",
+  "game": "Sacramento Kings at Miami Heat",
+  "starts": "2026-12-20T23:10:00Z",
+  "books": 2,
+  "first_at": "2026-12-20T22:25:00Z",
+  "result": "game not finished"
+ },
+ {
+  "at": "2026-12-20T22:31:00Z",
+  "sport": "basketball_nba",
+  "player": "Jarrett Allen",
+  "market": "player_rebounds",
+  "prop": "jarrettallen|player_rebounds",
+  "side": "over",
+  "line": "7.5",
+  "moved": [
+   [
+    "bovada",
+    "7.5",
+    "8.5"
+   ]
+  ],
+  "others": [
+   [
+    "betrivers",
+    "8.5"
+   ],
+   [
+    "betmgm",
+    "8.5"
+   ]
+  ],
+  "source": "rebuilt from the watch's printed output",
+  "game": "Utah Jazz at Cleveland Cavaliers",
+  "starts": "2026-12-20T23:10:00Z",
+  "books": 3,
+  "first_at": "2026-12-20T22:31:00Z",
+  "result": "game not finished"
+ },
+ {
+  "at": "2026-12-20T22:36:00Z",
+  "sport": "basketball_nba",
+  "player": "Domantas Sabonis",
+  "market": "player_points_rebounds_assists",
+  "prop": "domantassabonis|player_points_rebounds_assists",
+  "side": "under",
+  "line": "28.5",
+  "moved": [
+   [
+    "betmgm",
+    "28.5",
+    "27.5"
+   ]
+  ],
+  "others": [],
+  "source": "rebuilt from the watch's printed output",
+  "game": "Sacramento Kings at Miami Heat",
+  "starts": "2026-12-20T23:10:00Z",
+  "books": 1,
+  "first_at": "2026-12-20T22:36:00Z",
+  "result": "game not finished"
+ },
+ {
+  "at": "2026-12-20T22:36:00Z",
+  "sport": "basketball_nba",
+  "player": "Zach LaVine",
+  "market": "player_points",
+  "prop": "zachlavine|player_points",
+  "side": "under",
+  "line": "17.5",
+  "moved": [
+   [
+    "betmgm",
+    "17.5",
+    "16.5"
+   ]
+  ],
+  "others": [],
+  "source": "rebuilt from the watch's printed output",
+  "game": "Sacramento Kings at Miami Heat",
+  "starts": "2026-12-20T23:10:00Z",
+  "books": 1,
+  "first_at": "2026-12-20T22:36:00Z",
+  "result": "game not finished"
+ },
+ {
+  "at": "2026-12-20T22:36:00Z",
+  "sport": "basketball_nba",
+  "player": "Zach LaVine",
+  "market": "player_rebounds",
+  "prop": "zachlavine|player_rebounds",
+  "side": "under",
+  "line": "3.5",
+  "moved": [
+   [
+    "betmgm",
+    "3.5",
+    "2.5"
+   ]
+  ],
+  "others": [],
+  "source": "rebuilt from the watch's printed output",
+  "game": "Sacramento Kings at Miami Heat",
+  "starts": "2026-12-20T23:10:00Z",
+  "books": 1,
+  "first_at": "2026-12-20T22:36:00Z",
+  "result": "game not finished"
+ },
+ {
+  "at": "2026-12-20T22:36:00Z",
+  "sport": "basketball_nba",
+  "player": "Klay Thompson",
+  "market": "player_points_rebounds_assists",
+  "prop": "klaythompson|player_points_rebounds_assists",
+  "side": "under",
+  "line": "18.5",
+  "moved": [
+   [
+    "bovada",
+    "18.5",
+    "17.5"
+   ]
+  ],
+  "others": [],
+  "source": "rebuilt from the watch's printed output",
+  "game": "Sacramento Kings at Miami Heat",
+  "starts": "2026-12-20T23:10:00Z",
+  "books": 1,
+  "first_at": "2026-12-20T22:36:00Z",
+  "result": "game not finished"
+ },
+ {
+  "at": "2026-12-20T22:41:00Z",
+  "sport": "basketball_nba",
+  "player": "Lauri Markkanen",
+  "market": "player_points",
+  "prop": "laurimarkkanen|player_points",
+  "side": "under",
+  "line": "18.5",
+  "moved": [
+   [
+    "bovada",
+    "18.5",
+    "17.5"
+   ]
+  ],
+  "others": [],
+  "source": "rebuilt from the watch's printed output",
+  "game": "Utah Jazz at Cleveland Cavaliers",
+  "starts": "2026-12-20T23:10:00Z",
+  "books": 1,
+  "first_at": "2026-12-20T22:41:00Z",
+  "result": "game not finished"
+ },
+ {
+  "at": "2026-12-20T22:41:00Z",
+  "sport": "basketball_nba",
+  "player": "Keyonte George",
+  "market": "player_threes",
+  "prop": "keyontegeorge|player_threes",
+  "side": "under",
+  "line": "2.5",
+  "moved": [
+   [
+    "bovada",
+    "2.5",
+    "1.5"
+   ]
+  ],
+  "others": [],
+  "source": "rebuilt from the watch's printed output",
+  "game": "Utah Jazz at Cleveland Cavaliers",
+  "starts": "2026-12-20T23:10:00Z",
+  "books": 1,
+  "first_at": "2026-12-20T22:41:00Z",
+  "result": "game not finished"
+ },
+ {
+  "at": "2026-12-20T22:41:00Z",
+  "sport": "basketball_nba",
+  "player": "Sam Merrill",
+  "market": "player_points",
+  "prop": "sammerrill|player_points",
+  "side": "under",
+  "line": "9.5",
+  "moved": [
+   [
+    "bovada",
+    "9.5",
+    "8.5"
+   ]
+  ],
+  "others": [
+   [
+    "betrivers",
+    "8.5"
+   ]
+  ],
+  "source": "rebuilt from the watch's printed output",
+  "game": "Utah Jazz at Cleveland Cavaliers",
+  "starts": "2026-12-20T23:10:00Z",
+  "books": 2,
+  "first_at": "2026-12-20T22:41:00Z",
+  "result": "game not finished"
+ },
+ {
+  "at": "2026-12-20T22:41:00Z",
+  "sport": "basketball_nba",
+  "player": "Sam Merrill",
+  "market": "player_threes",
+  "prop": "sammerrill|player_threes",
+  "side": "over",
+  "line": "1.5",
+  "moved": [
+   [
+    "hardrockbet",
+    "1.5",
+    "2.5"
+   ]
+  ],
+  "others": [
+   [
+    "betrivers",
+    "2.5"
+   ],
+   [
+    "betmgm",
+    "2.5"
+   ],
+   [
+    "bovada",
+    "2.5"
+   ]
+  ],
+  "source": "rebuilt from the watch's printed output",
+  "game": "Utah Jazz at Cleveland Cavaliers",
+  "starts": "2026-12-20T23:10:00Z",
+  "books": 4,
+  "first_at": "2026-12-20T22:41:00Z",
+  "result": "game not finished"
+ },
+ {
+  "at": "2026-12-20T22:46:00Z",
+  "sport": "basketball_nba",
+  "player": "Donovan Mitchell",
+  "market": "player_points",
+  "prop": "donovanmitchell|player_points",
+  "side": "over",
+  "line": "25.5",
+  "moved": [
+   [
+    "bovada",
+    "25.5",
+    "26.5"
+   ]
+  ],
+  "others": [
+   [
+    "betmgm",
+    "26.5"
+   ]
+  ],
+  "source": "rebuilt from the watch's printed output",
+  "game": "Utah Jazz at Cleveland Cavaliers",
+  "starts": "2026-12-20T23:10:00Z",
+  "books": 2,
+  "first_at": "2026-12-20T22:46:00Z",
+  "result": "game not finished"
+ },
+ {
+  "at": "2026-12-20T22:46:00Z",
+  "sport": "basketball_nba",
+  "player": "Jusuf Nurkic",
+  "market": "player_points",
+  "prop": "jusufnurkic|player_points",
+  "side": "over",
+  "line": "6.5",
+  "moved": [
+   [
+    "bovada",
+    "6.5",
+    "7.5"
+   ],
+   [
+    "hardrockbet",
+    "6.5",
+    "7.5"
+   ]
+  ],
+  "others": [
+   [
+    "betmgm",
+    "7.5"
+   ]
+  ],
+  "source": "rebuilt from the watch's printed output",
+  "game": "Utah Jazz at Cleveland Cavaliers",
+  "starts": "2026-12-20T23:10:00Z",
+  "books": 3,
+  "first_at": "2026-12-20T22:46:00Z",
+  "result": "game not finished"
+ },
+ {
+  "at": "2026-12-20T22:51:00Z",
+  "sport": "basketball_nba",
+  "player": "James Harden",
+  "market": "player_points_rebounds_assists",
+  "prop": "jamesharden|player_points_rebounds_assists",
+  "side": "over",
+  "line": "30.5",
+  "moved": [
+   [
+    "hardrockbet",
+    "30.5",
+    "31.5"
+   ]
+  ],
+  "others": [
+   [
+    "betrivers",
+    "31.5"
+   ],
+   [
+    "betmgm",
+    "31.5"
+   ],
+   [
+    "bovada",
+    "31.5"
+   ]
+  ],
+  "source": "rebuilt from the watch's printed output",
+  "game": "Utah Jazz at Cleveland Cavaliers",
+  "starts": "2026-12-20T23:10:00Z",
+  "books": 4,
+  "first_at": "2026-12-20T22:51:00Z",
+  "result": "game not finished"
+ },
+ {
+  "at": "2026-12-20T22:57:00Z",
+  "sport": "basketball_nba",
+  "player": "Ace Bailey",
+  "market": "player_points",
+  "prop": "acebailey|player_points",
+  "side": "over",
+  "line": "12.5",
+  "moved": [
+   [
+    "bovada",
+    "12.5",
+    "13.5"
+   ]
+  ],
+  "others": [],
+  "source": "rebuilt from the watch's printed output",
+  "game": "Utah Jazz at Cleveland Cavaliers",
+  "starts": "2026-12-20T23:10:00Z",
+  "books": 1,
+  "first_at": "2026-12-20T22:57:00Z",
+  "result": "game not finished"
+ },
+ {
+  "at": "2026-12-20T22:57:00Z",
+  "sport": "basketball_nba",
+  "player": "Darius Acuff Jr.",
+  "market": "player_points_rebounds_assists",
+  "prop": "dariusacuff|player_points_rebounds_assists",
+  "side": "over",
+  "line": "34.5",
+  "moved": [
+   [
+    "bovada",
+    "34.5",
+    "35.5"
+   ]
+  ],
+  "others": [],
+  "source": "rebuilt from the watch's printed output",
+  "game": "Sacramento Kings at Miami Heat",
+  "starts": "2026-12-20T23:10:00Z",
+  "books": 1,
+  "first_at": "2026-12-20T22:57:00Z",
+  "result": "game not finished"
+ },
+ {
+  "at": "2026-12-20T23:02:00Z",
+  "sport": "basketball_nba",
+  "player": "Peyton Watson",
+  "market": "player_points_rebounds_assists",
+  "prop": "peytonwatson|player_points_rebounds_assists",
+  "side": "over",
+  "line": "14.5",
+  "moved": [
+   [
+    "bovada",
+    "14.5",
+    "15.5"
+   ]
+  ],
+  "others": [
+   [
+    "betmgm",
+    "15.5"
+   ],
+   [
+    "hardrockbet",
+    "15.5"
+   ]
+  ],
+  "source": "rebuilt from the watch's printed output",
+  "game": "Utah Jazz at Cleveland Cavaliers",
+  "starts": "2026-12-20T23:10:00Z",
+  "books": 3,
+  "first_at": "2026-12-20T23:02:00Z",
+  "result": "game not finished"
+ },
+ {
+  "at": "2026-12-20T23:02:00Z",
+  "sport": "basketball_nba",
+  "player": "Svi Mykhailiuk",
+  "market": "player_points",
+  "prop": "svimykhailiuk|player_points",
+  "side": "under",
+  "line": "6.5",
+  "moved": [
+   [
+    "bovada",
+    "6.5",
+    "5.5"
+   ]
+  ],
+  "others": [],
+  "source": "rebuilt from the watch's printed output",
+  "game": "Utah Jazz at Cleveland Cavaliers",
+  "starts": "2026-12-20T23:10:00Z",
+  "books": 1,
+  "first_at": "2026-12-20T23:02:00Z",
+  "result": "game not finished"
+ },
+ {
+  "at": "2026-12-20T23:07:00Z",
+  "sport": "basketball_nba",
+  "player": "Klay Thompson",
+  "market": "player_points_rebounds_assists",
+  "prop": "klaythompson|player_points_rebounds_assists",
+  "side": "over",
+  "line": "17.5",
+  "moved": [
+   [
+    "bovada",
+    "17.5",
+    "18.5"
+   ]
+  ],
+  "others": [
+   [
+    "betrivers",
+    "18.5"
+   ],
+   [
+    "hardrockbet",
+    "18.5"
+   ]
+  ],
+  "source": "rebuilt from the watch's printed output",
+  "game": "Sacramento Kings at Miami Heat",
+  "starts": "2026-12-20T23:11:00Z",
+  "books": 3,
+  "first_at": "2026-12-20T23:07:00Z",
+  "result": "game not finished"
+ },
+ {
+  "at": "2026-12-20T23:15:00Z",
+  "sport": "basketball_nba",
+  "player": "Victor Wembanyama",
+  "market": "player_threes",
+  "prop": "victorwembanyama|player_threes",
+  "side": "over",
+  "line": "1.5",
+  "moved": [
+   [
+    "betrivers",
+    "1.5",
+    "2.5"
+   ]
+  ],
+  "others": [],
+  "source": "rebuilt from the watch's printed output",
+  "game": "San Antonio Spurs at New Orleans Pelicans",
+  "starts": "2026-12-21T00:10:00Z",
+  "books": 1,
+  "first_at": "2026-12-20T23:15:00Z",
+  "result": "game not finished"
+ },
+ {
+  "at": "2026-12-20T23:15:00Z",
+  "sport": "basketball_nba",
+  "player": "Dylan Harper",
+  "market": "player_points",
+  "prop": "dylanharper|player_points",
+  "side": "under",
+  "line": "19.5",
+  "moved": [
+   [
+    "betrivers",
+    "19.5",
+    "18.5"
+   ]
+  ],
+  "others": [],
+  "source": "rebuilt from the watch's printed output",
+  "game": "San Antonio Spurs at New Orleans Pelicans",
+  "starts": "2026-12-21T00:10:00Z",
+  "books": 1,
+  "first_at": "2026-12-20T23:15:00Z",
+  "result": "game not finished"
+ },
+ {
+  "at": "2026-12-20T23:15:00Z",
+  "sport": "basketball_nba",
+  "player": "Dylan Harper",
+  "market": "player_points_rebounds_assists",
+  "prop": "dylanharper|player_points_rebounds_assists",
+  "side": "under",
+  "line": "29.5",
+  "moved": [
+   [
+    "betrivers",
+    "29.5",
+    "28.5"
+   ]
+  ],
+  "others": [],
+  "source": "rebuilt from the watch's printed output",
+  "game": "San Antonio Spurs at New Orleans Pelicans",
+  "starts": "2026-12-21T00:10:00Z",
+  "books": 1,
+  "first_at": "2026-12-20T23:15:00Z",
+  "result": "game not finished"
+ },
+ {
+  "at": "2026-12-20T23:15:00Z",
+  "sport": "basketball_nba",
+  "player": "Yves Missi",
+  "market": "player_rebounds",
+  "prop": "yvesmissi|player_rebounds",
+  "side": "under",
+  "line": "6.5",
+  "moved": [
+   [
+    "betrivers",
+    "6.5",
+    "5.5"
+   ]
+  ],
+  "others": [
+   [
+    "bovada",
+    "5.5"
+   ],
+   [
+    "hardrockbet",
+    "5.5"
+   ]
+  ],
+  "source": "rebuilt from the watch's printed output",
+  "game": "San Antonio Spurs at New Orleans Pelicans",
+  "starts": "2026-12-21T00:10:00Z",
+  "books": 3,
+  "first_at": "2026-12-20T23:15:00Z",
+  "result": "game not finished"
+ }
+]

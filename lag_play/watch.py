@@ -33,20 +33,51 @@ from slip_scanner.pricing.devig import DevigMethod, devig
 
 DATA = Path(__file__).resolve().parent / "data"
 ET = ZoneInfo("America/New_York")
-BOOKS = ["pinnacle", "fanduel", "draftkings", "betmgm", "betrivers", "bovada", "betonlineag", "espnbet", "hardrockbet"]
+BOOKS = [
+    "pinnacle",
+    "fanduel",
+    "draftkings",
+    "betmgm",
+    "betrivers",
+    "bovada",
+    "betonlineag",
+    "espnbet",
+    "hardrockbet",
+]
 NAME = dict(
-    pinnacle="Pinnacle", fanduel="FanDuel", draftkings="DraftKings", betmgm="BetMGM", betrivers="BetRivers",
-    bovada="Bovada", betonlineag="BetOnline", espnbet="ESPN Bet", hardrockbet="Hard Rock",
+    pinnacle="Pinnacle",
+    fanduel="FanDuel",
+    draftkings="DraftKings",
+    betmgm="BetMGM",
+    betrivers="BetRivers",
+    bovada="Bovada",
+    betonlineag="BetOnline",
+    espnbet="ESPN Bet",
+    hardrockbet="Hard Rock",
 )
 MARKETS = {
     "americanfootball_nfl": [
-        "player_pass_yds", "player_pass_completions", "player_pass_attempts", "player_pass_tds",
-        "player_pass_interceptions", "player_rush_yds", "player_rush_attempts", "player_receptions",
-        "player_reception_yds", "player_field_goals",
+        "player_pass_yds",
+        "player_pass_completions",
+        "player_pass_attempts",
+        "player_pass_tds",
+        "player_pass_interceptions",
+        "player_rush_yds",
+        "player_rush_attempts",
+        "player_receptions",
+        "player_reception_yds",
+        "player_field_goals",
     ],
     "basketball_nba": [
-        "player_points", "player_rebounds", "player_assists", "player_points_rebounds_assists",
-        "player_threes", "player_steals", "player_blocks", "player_points_rebounds", "player_points_assists",
+        "player_points",
+        "player_rebounds",
+        "player_assists",
+        "player_points_rebounds_assists",
+        "player_threes",
+        "player_steals",
+        "player_blocks",
+        "player_points_rebounds",
+        "player_points_assists",
         "player_rebounds_assists",
     ],
 }
@@ -79,7 +110,9 @@ def main_numbers(event: dict, books: list[str]) -> dict[str, dict[str, str]]:
                 if outcome.get("point") is None or outcome["name"] not in ("Over", "Under"):
                     continue
                 prop = f"{player_key(outcome['description'])}|{market['key']}"
-                prices = rungs.setdefault((prop, book["key"]), {}).setdefault(Decimal(str(outcome["point"])), {})
+                prices = rungs.setdefault((prop, book["key"]), {}).setdefault(
+                    Decimal(str(outcome["point"])), {}
+                )
                 prices[outcome["name"].lower()] = outcome["price"]
     found: dict[str, dict[str, str]] = {}
     for (prop, book), lines in rungs.items():
@@ -111,7 +144,11 @@ def lag_plays(
         side, apart, sign = ("over", up, 1) if up else ("under", down, -1)
         was = {book: Decimal(value) for book, value in before.get(prop, {}).items() if book in apart}
         moves = {book: sign * (now[book] - was[book]) for book in was}
-        if not moves or any(move < 0 for move in moves.values()) or not any(move > 0 for move in moves.values()):
+        if (
+            not moves
+            or any(move < 0 for move in moves.values())
+            or not any(move > 0 for move in moves.values())
+        ):
             continue
         plays.append(
             {
@@ -137,7 +174,10 @@ def underdog_numbers(sport: str) -> dict[str, dict[str, str]]:
         seen.setdefault(line.game.home_team, {}).setdefault(prop, []).append(str(line.line))
         names[prop] = line.player
     NAMES.update(names)
-    return {home: {prop: lines[0] for prop, lines in props.items() if len(lines) == 1} for home, props in seen.items()}
+    return {
+        home: {prop: lines[0] for prop, lines in props.items() if len(lines) == 1}
+        for home, props in seen.items()
+    }
 
 
 NAMES: dict[str, str] = {}
@@ -209,7 +249,10 @@ def run() -> int:
         try:
             board = underdog_numbers(sport)
         except Exception as error:  # noqa: BLE001 - a failed free read is retried at the next tick
-            print(f"{clock(now)}: Underdog could not be read ({type(error).__name__}). Trying again.", flush=True)
+            print(
+                f"{clock(now)}: Underdog could not be read ({type(error).__name__}). Trying again.",
+                flush=True,
+            )
             board = None
         if board is not None:
             for home, props in board.items():
@@ -246,9 +289,23 @@ def run() -> int:
                 if mark not in state["told"]:
                     state["told"].append(mark)
                     new += describe(play, game, now)
+                    # Kept for grading against the box score after the game.
+                    with (DATA / f"plays-{now.astimezone(ET).strftime('%Y%m%d')}.jsonl").open("a") as log:
+                        saved = {
+                            "at": iso(now),
+                            "sport": sport,
+                            "game": f"{game['away_team']} at {game['home_team']}",
+                            "starts": game["commence_time"],
+                            "player": NAMES.get(play["prop"], play["prop"].split("|")[0]),
+                            "market": play["prop"].split("|")[1],
+                            **play,
+                        }
+                        log.write(json.dumps(saved) + "\n")
         state_file.write_text(json.dumps(state))
         if new:
-            print(f"LAG PLAYS found at {clock(now)} ET. A book moved since the look before and Underdog has not.")
+            print(
+                f"LAG PLAYS found at {clock(now)} ET. A book moved since the look before and Underdog has not."
+            )
             print("\n".join(new))
             print("Stake: never more than $5 on one slip and never more than 2% of the app balance.")
             print(f"Credits used by the watch so far: {state['credits']}. Credits left: {left}.")
