@@ -979,5 +979,199 @@
   "books": 3,
   "first_at": "2026-12-20T23:15:00Z",
   "result": "game not finished"
+ },
+ {
+  "at": "2026-12-21T00:56:13Z",
+  "sport": "americanfootball_nfl",
+  "game": "Detroit Lions at Minnesota Vikings",
+  "starts": "2026-12-21T01:20:00Z",
+  "player": "Jahmyr Gibbs",
+  "market": "player_rush_yds",
+  "prop": "jahmyrgibbs|player_rush_yds",
+  "side": "over",
+  "line": "83.5",
+  "moved": [
+   [
+    "bovada",
+    "85.5",
+    "86.5"
+   ]
+  ],
+  "others": [
+   [
+    "betrivers",
+    "86.5"
+   ],
+   [
+    "betmgm",
+    "84.5"
+   ],
+   [
+    "hardrockbet",
+    "85.5"
+   ]
+  ],
+  "books": 4,
+  "first_at": "2026-12-21T00:56:13Z",
+  "result": "game not finished"
+ },
+ {
+  "at": "2026-12-21T00:56:13Z",
+  "sport": "americanfootball_nfl",
+  "game": "Detroit Lions at Minnesota Vikings",
+  "starts": "2026-12-21T01:20:00Z",
+  "player": "Amon-Ra St. Brown",
+  "market": "player_reception_yds",
+  "prop": "amonrastbrown|player_reception_yds",
+  "side": "over",
+  "line": "75.5",
+  "moved": [
+   [
+    "bovada",
+    "77.5",
+    "78.5"
+   ]
+  ],
+  "others": [
+   [
+    "betrivers",
+    "79.5"
+   ],
+   [
+    "betmgm",
+    "76.5"
+   ],
+   [
+    "hardrockbet",
+    "77.5"
+   ]
+  ],
+  "books": 4,
+  "first_at": "2026-12-21T00:56:13Z",
+  "result": "game not finished"
+ },
+ {
+  "at": "2026-12-21T00:56:13Z",
+  "sport": "americanfootball_nfl",
+  "game": "Detroit Lions at Minnesota Vikings",
+  "starts": "2026-12-21T01:20:00Z",
+  "player": "Jameson Williams",
+  "market": "player_reception_yds",
+  "prop": "jamesonwilliams|player_reception_yds",
+  "side": "over",
+  "line": "48.5",
+  "moved": [
+   [
+    "bovada",
+    "48.5",
+    "49.5"
+   ]
+  ],
+  "others": [
+   [
+    "betrivers",
+    "51.5"
+   ],
+   [
+    "hardrockbet",
+    "49.5"
+   ]
+  ],
+  "books": 3,
+  "first_at": "2026-12-21T00:56:13Z",
+  "result": "game not finished"
+ },
+ {
+  "at": "2026-12-21T00:56:13Z",
+  "sport": "americanfootball_nfl",
+  "game": "Detroit Lions at Minnesota Vikings",
+  "starts": "2026-12-21T01:20:00Z",
+  "player": "Sam LaPorta",
+  "market": "player_reception_yds",
+  "prop": "samlaporta|player_reception_yds",
+  "side": "over",
+  "line": "36.5",
+  "moved": [
+   [
+    "bovada",
+    "37.5",
+    "38.5"
+   ]
+  ],
+  "others": [
+   [
+    "betrivers",
+    "40.5"
+   ],
+   [
+    "betmgm",
+    "37.5"
+   ],
+   [
+    "hardrockbet",
+    "37.5"
+   ]
+  ],
+  "books": 4,
+  "first_at": "2026-12-21T00:56:13Z",
+  "result": "game not finished"
+ },
+ {
+  "at": "2026-12-21T00:56:13Z",
+  "sport": "basketball_nba",
+  "game": "Detroit Pistons at Boston Celtics",
+  "starts": "2026-12-21T01:10:00Z",
+  "player": "Daniss Jenkins",
+  "market": "player_threes",
+  "prop": "danissjenkins|player_threes",
+  "side": "under",
+  "line": "2.5",
+  "moved": [
+   [
+    "betmgm",
+    "2.5",
+    "1.5"
+   ]
+  ],
+  "others": [
+   [
+    "hardrockbet",
+    "1.5"
+   ]
+  ],
+  "books": 2,
+  "first_at": "2026-12-21T00:56:13Z",
+  "result": "game not finished"
+ },
+ {
+  "at": "2026-12-21T00:56:13Z",
+  "sport": "basketball_nba",
+  "game": "Golden State Warriors at Milwaukee Bucks",
+  "starts": "2026-12-21T01:10:00Z",
+  "player": "Brayden Burries",
+  "market": "player_assists",
+  "prop": "braydenburries|player_assists",
+  "side": "over",
+  "line": "3.5",
+  "moved": [
+   [
+    "hardrockbet",
+    "3.5",
+    "4.5"
+   ]
+  ],
+  "others": [
+   [
+    "betmgm",
+    "4.5"
+   ],
+   [
+    "bovada",
+    "4.5"
+   ]
+  ],
+  "books": 3,
+  "first_at": "2026-12-21T00:56:13Z",
+  "result": "game not finished"
  }
 ]
