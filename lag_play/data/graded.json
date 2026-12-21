@@ -1173,5 +1173,112 @@
   "books": 3,
   "first_at": "2026-12-21T00:56:13Z",
   "result": "game not finished"
+ },
+ {
+  "at": "2026-12-21T01:01:23Z",
+  "sport": "americanfootball_nfl",
+  "game": "Detroit Lions at Minnesota Vikings",
+  "starts": "2026-12-21T01:20:00Z",
+  "player": "Jordan Mason",
+  "market": "player_rush_yds",
+  "prop": "jordanmason|player_rush_yds",
+  "side": "over",
+  "line": "42.5",
+  "moved": [
+   [
+    "bovada",
+    "42.5",
+    "43.5"
+   ]
+  ],
+  "others": [
+   [
+    "betrivers",
+    "44.5"
+   ],
+   [
+    "hardrockbet",
+    "43.5"
+   ]
+  ],
+  "books": 3,
+  "first_at": "2026-12-21T01:01:23Z",
+  "result": "game not finished"
+ },
+ {
+  "at": "2026-12-21T01:01:23Z",
+  "sport": "americanfootball_nfl",
+  "game": "Detroit Lions at Minnesota Vikings",
+  "starts": "2026-12-21T01:20:00Z",
+  "player": "Jordan Mason",
+  "market": "player_reception_yds",
+  "prop": "jordanmason|player_reception_yds",
+  "side": "under",
+  "line": "2.5",
+  "moved": [
+   [
+    "bovada",
+    "2.5",
+    "1.5"
+   ]
+  ],
+  "others": [
+   [
+    "hardrockbet",
+    "1.5"
+   ]
+  ],
+  "books": 2,
+  "first_at": "2026-12-21T01:01:23Z",
+  "result": "game not finished"
+ },
+ {
+  "at": "2026-12-21T01:01:25Z",
+  "sport": "basketball_nba",
+  "game": "Detroit Pistons at Boston Celtics",
+  "starts": "2026-12-21T01:10:00Z",
+  "player": "Ausar Thompson",
+  "market": "player_rebounds",
+  "prop": "ausarthompson|player_rebounds",
+  "side": "under",
+  "line": "8.5",
+  "moved": [
+   [
+    "hardrockbet",
+    "8.5",
+    "7.5"
+   ]
+  ],
+  "others": [
+   [
+    "bovada",
+    "7.5"
+   ]
+  ],
+  "books": 2,
+  "first_at": "2026-12-21T01:01:25Z",
+  "result": "game not finished"
+ },
+ {
+  "at": "2026-12-21T01:01:25Z",
+  "sport": "basketball_nba",
+  "game": "Golden State Warriors at Milwaukee Bucks",
+  "starts": "2026-12-21T01:10:00Z",
+  "player": "Brandin Podziemski",
+  "market": "player_rebounds",
+  "prop": "brandinpodziemski|player_rebounds",
+  "side": "under",
+  "line": "5.5",
+  "moved": [
+   [
+    "bovada",
+    "5.5",
+    "4.5"
+   ]
+  ],
+  "others": [],
+  "books": 1,
+  "first_at": "2026-12-21T01:01:25Z",
+  "result": "game not finished"
  }
 ]

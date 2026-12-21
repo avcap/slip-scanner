@@ -78,6 +78,12 @@ def grade(found: list[dict]) -> list[dict]:
     return found
 
 
+def lag_pay(row: dict) -> Decimal | None:
+    """Underdog's payout on the side of the pick, when the watch saved it."""
+    pay = row.get(f"{row['side']}_pays")
+    return None if pay is None else Decimal(pay)
+
+
 def record(rows: list[dict]) -> str:
     count = Counter(row["result"] for row in rows)
     done = count["won"] + count["lost"]
@@ -96,6 +102,7 @@ def run() -> int:
         print(
             f"{mark:5} {row['player']} {STAT_NAMES.get(row['market'], row['market'])} {row['side'].upper()} "
             f"{row['line']} ({row['game']}): {final}. Books past Underdog: {row['books']}."
+            + (f" Underdog pays {lag_pay(row)}x." if lag_pay(row) is not None else "")
         )
     graded = [row for row in rows if "final" in row]
     waiting = Counter(row["result"] for row in rows if "final" not in row)
@@ -108,6 +115,15 @@ def run() -> int:
         some = [row for row in graded if test(row["books"])]
         if some:
             print(f"  With {label} past Underdog: {record(some)}.")
+    # Founder, 2026-12-20: a play where Underdog pays less than 1x on the lag side is kept apart.
+    for label, rows_of in (
+        ("Underdog paid the full 1x or more on the lag side", lambda pay: pay is not None and pay >= 1),
+        ("Underdog paid less than 1x on the lag side", lambda pay: pay is not None and pay < 1),
+        ("Underdog's payout was not saved", lambda pay: pay is None),
+    ):
+        some = [row for row in graded if rows_of(lag_pay(row))]
+        if some:
+            print(f"  {label}: {record(some)}.")
     for why, number in waiting.items():
         print(f"  Not graded, {why}: {number}.")
     print("Break-even is about 58% for a two-pick slip paying 3x; lower payouts need more.")

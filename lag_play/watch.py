@@ -157,6 +157,7 @@ def lag_plays(
                 "line": line_text,
                 "moved": [[book, str(was[book]), str(now[book])] for book in apart if moves.get(book, 0) > 0],
                 "others": [[book, str(now[book])] for book in apart if not moves.get(book, 0) > 0],
+                "same": [book for book, value in now.items() if value == line],
             }
         )
     return plays
@@ -173,6 +174,9 @@ def underdog_numbers(sport: str) -> dict[str, dict[str, str]]:
         prop = f"{player_key(line.player)}|{market}"
         seen.setdefault(line.game.home_team, {}).setdefault(prop, []).append(str(line.line))
         names[prop] = line.player
+        PAYS[(line.game.home_team, prop, str(line.line))] = [
+            None if m is None else str(m) for m in (line.over_multiplier, line.under_multiplier)
+        ]
     NAMES.update(names)
     return {
         home: {prop: lines[0] for prop, lines in props.items() if len(lines) == 1}
@@ -181,6 +185,8 @@ def underdog_numbers(sport: str) -> dict[str, dict[str, str]]:
 
 
 NAMES: dict[str, str] = {}
+# Underdog's payout on each side at the last read: (home team, prop, number) -> [over, under].
+PAYS: dict[tuple[str, str, str], list[str | None]] = {}
 
 
 def describe(play: dict, game: dict, now: datetime) -> list[str]:
@@ -201,6 +207,8 @@ def describe(play: dict, game: dict, now: datetime) -> list[str]:
             + "; ".join(f"{NAME[book]} {num(to)}" for book, to in play["others"])
             + "."
         )
+    if play.get("same"):
+        lines.append("      On Underdog's number: " + "; ".join(NAME[book] for book in play["same"]) + ".")
     return lines
 
 
@@ -288,7 +296,17 @@ def run() -> int:
                 mark = f"{game['id']}|{play['prop']}|{play['side']}|{play['line']}|{play['moved']}"
                 if mark not in state["told"]:
                     state["told"].append(mark)
+                    over_pays, under_pays = PAYS.get(
+                        (game["home_team"], play["prop"], play["line"]), [None, None]
+                    )
                     new += describe(play, game, now)
+                    new.append(
+                        "      Underdog pays: over "
+                        + (f"{num(over_pays)}x" if over_pays else "not offered")
+                        + ", under "
+                        + (f"{num(under_pays)}x" if under_pays else "not offered")
+                        + "."
+                    )
                     # Kept for grading against the box score after the game.
                     with (DATA / f"plays-{now.astimezone(ET).strftime('%Y%m%d')}.jsonl").open("a") as log:
                         saved = {
@@ -299,6 +317,8 @@ def run() -> int:
                             "player": NAMES.get(play["prop"], play["prop"].split("|")[0]),
                             "market": play["prop"].split("|")[1],
                             **play,
+                            "over_pays": over_pays,
+                            "under_pays": under_pays,
                         }
                         log.write(json.dumps(saved) + "\n")
         state_file.write_text(json.dumps(state))
