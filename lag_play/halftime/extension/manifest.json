@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Slip scanner: Underdog reader",
-  "version": "1.0",
-  "description": "Copies the Underdog numbers this browser already loads to the half-time scanner on this computer. It never clicks, picks or places anything.",
+  "version": "1.1",
+  "description": "Copies the Underdog numbers this browser already loads to the half-time scanner on this computer, and shows the page of the game the scanner asks for in one Underdog tab. It never clicks, picks or places anything.",
   "permissions": ["tabs"],
   "host_permissions": ["http://127.0.0.1:8765/*"],
   "background": { "service_worker": "background.js" },

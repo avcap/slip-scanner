@@ -2,12 +2,20 @@
 (() => {
   const TAG = "slip-scanner-reader";
   const WANTED = '"over_under_lines"';
-  const plain = (url) => String(url).split("?")[0];
-  const pass = (kind, url, body) => window.postMessage({ tag: TAG, kind, url: plain(url), body }, window.location.origin);
+  const whole = (url) => {
+    try {
+      return new URL(String(url), window.location.href).href;
+    } catch (error) {
+      return String(url);
+    }
+  };
+  const plain = (url) => whole(url).split("?")[0];
+  const pass = (kind, url, body) => window.postMessage({ tag: TAG, kind, url, body }, window.location.origin);
   const look = (url, text) => {
     if (typeof text !== "string" || !text.startsWith("{")) return;
-    if (text.includes(WANTED)) pass("lines", url, text);
-    else pass("seen", url, JSON.stringify({ size: text.length, keys: text.slice(0, 400).match(/"[a-z_]+"(?=:)/g) || [] }));
+    // A page of lines keeps its whole address: what follows the "?" says which game or sport it is of.
+    if (text.includes(WANTED)) pass("lines", whole(url), text);
+    else pass("seen", plain(url), JSON.stringify({ size: text.length, keys: text.slice(0, 400).match(/"[a-z_]+"(?=:)/g) || [] }));
   };
 
   const realFetch = window.fetch;
@@ -37,7 +45,7 @@
     const socket = protocols === undefined ? new RealSocket(url) : new RealSocket(url, protocols);
     socket.addEventListener("message", (event) => {
       try {
-        if (typeof event.data === "string" && event.data.includes("over_under")) pass("push", url, event.data);
+        if (typeof event.data === "string" && event.data.includes("over_under")) pass("push", plain(url), event.data);
       } catch (error) {}
     });
     return socket;
