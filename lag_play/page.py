@@ -1,15 +1,14 @@
-"""Build the page the founder reads on his phone: the watch's latest book reads, its lag plays, the grades.
+"""Build the founder's phone page from the live database: the lag plays, their results, the latest book reads.
 
-Run: .venv/bin/python lag_play/page.py OUT_DIR [YYYYMMDD]. It reads only the files the watch and the grader
-already save (watch-<sport>.json, plays-<day>.jsonl, graded.json); it reads no odds and spends no credits.
+Run: .venv/bin/python lag_play/page.py OUT_DIR [YYYYMMDD]. It reads only Neon's lag_play and lag_read tables;
+it reads no odds and spends no credits.
 """
 
 from __future__ import annotations
 
 import html
-import json
 import sys
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -37,10 +36,6 @@ def when(text: str) -> datetime:
     return datetime.fromisoformat(text.replace("Z", "+00:00"))
 
 
-def clock(text: str) -> str:
-    return when(text).astimezone(ET).strftime("%-I:%M %p")
-
-
 def num(value: str | None) -> str:
     return "" if value is None else f"{Decimal(value).normalize():f}"
 
@@ -49,34 +44,73 @@ def esc(value: object) -> str:
     return html.escape(str(value))
 
 
-def plays_rows(day: str) -> list[dict]:
-    path = DATA / f"plays-{day}.jsonl"
-    return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+def from_neon(day: str) -> tuple[list[dict], list[dict]]:
+    """The day's lag plays and the latest read of each game, from the live database."""
+    from sqlalchemy import create_engine, text
+
+    from slip_scanner.config import load_settings
+
+    start = datetime.strptime(day, "%Y%m%d").replace(tzinfo=ET)
+    end = start + timedelta(days=1)
+    engine = create_engine(load_settings().database_url, pool_pre_ping=True)
+    with engine.connect() as connection:
+        plays = [
+            dict(row._mapping)
+            for row in connection.execute(
+                text(
+                    "SELECT found_at, sport, home_team, away_team, starts_at, player, stat, side, app_line,"
+                    " app_over_pays, app_under_pays, moved, others, same, result, actual_value FROM lag_play"
+                    " WHERE starts_at >= :start AND starts_at < :end ORDER BY found_at DESC"
+                ),
+                {"start": start, "end": end},
+            )
+        ]
+        reads = [
+            dict(row._mapping)
+            for row in connection.execute(
+                text(
+                    "SELECT r.* FROM lag_read r JOIN (SELECT sport, home_team, max(read_at) AS read_at"
+                    " FROM lag_read WHERE starts_at >= :start AND starts_at < :end GROUP BY 1, 2) last"
+                    " USING (sport, home_team, read_at) ORDER BY read_at DESC, player_key, stat"
+                ),
+                {"start": start, "end": end},
+            )
+        ]
+    engine.dispose()
+    return plays, reads
 
 
-def plays_html(rows: list[dict], grades: dict[tuple[str, str, str, str], dict]) -> str:
+def text_of(value: Decimal | str | None) -> str:
+    return "" if value is None else f"{Decimal(value).normalize():f}"
+
+
+def stamp(moment: datetime) -> str:
+    return moment.astimezone(ET).strftime("%-I:%M %p")
+
+
+def plays_html(plays: list[dict]) -> str:
     out = []
-    for play in sorted(rows, key=lambda p: p["at"], reverse=True):
+    for play in plays:
         moved = "; ".join(f"{NAME.get(b, b)} {num(was)} to {num(to)}" for b, was, to in play["moved"])
         others = "; ".join(f"{NAME.get(b, b)} {num(to)}" for b, to in play["others"]) or "none"
-        pay = play.get(f"{play['side']}_pays")
+        pay = play[f"app_{play['side']}_pays"]
         if pay is None:
             pay_text, pay_class = "not saved", "muted"
         else:
-            pay_text, pay_class = f"{num(pay)}x", "warn" if Decimal(pay) < 1 else "ok"
-        grade = grades.get((play["game"], play["prop"], play["side"], play["line"]), {})
-        result = grade.get("result", "")
-        if result in ("won", "lost"):
-            badge = f'<span class="pill {result}">{result.upper()} with {esc(grade["final"])}</span>'
-        else:
+            pay_text, pay_class = f"{text_of(pay)}x", "warn" if pay < 1 else "ok"
+        if play["result"] in ("won", "lost"):
+            badge = f'<span class="pill {play["result"]}">{play["result"].upper()} with {play["actual_value"]}</span>'
+        elif play["result"] == "pending":
             badge = '<span class="pill open">not finished</span>'
-        same = ", ".join(NAME.get(b, b) for b in play.get("same", []))
+        else:
+            badge = f'<span class="pill open">{esc(play["result"].replace("_", " "))}</span>'
+        same = ", ".join(NAME.get(b, b) for b in play["same"] or [])
         out.append(
             f'<article class="play"><header><h3>{esc(play["player"])} '
-            f"{esc(STAT.get(play['market'], play['market']))} "
-            f"<b>{play['side'].upper()} {num(play['line'])}</b></h3>{badge}</header>"
-            f'<p class="meta">{esc(play["game"])} · found {clock(play["at"])} ET · '
-            f"starts {clock(play['starts'])} ET</p>"
+            f"{esc(STAT.get(play['stat'], play['stat']))} "
+            f"<b>{play['side'].upper()} {text_of(play['app_line'])}</b></h3>{badge}</header>"
+            f'<p class="meta">{esc(play["away_team"])} at {esc(play["home_team"])} · found '
+            f"{stamp(play['found_at'])} ET · starts {stamp(play['starts_at'])} ET</p>"
             f"<dl><dt>Book that moved</dt><dd>{esc(moved)}</dd>"
             f"<dt>Books already past it</dt><dd>{esc(others)}</dd>"
             + (f"<dt>On Underdog's number</dt><dd>{esc(same)}</dd>" if same else "")
@@ -85,59 +119,55 @@ def plays_html(rows: list[dict], grades: dict[tuple[str, str, str, str], dict]) 
     return "\n".join(out) or '<p class="muted">No lag plays saved yet.</p>'
 
 
-def looks_html() -> str:
-    """The last read of the books for each game the watch looked at, next to Underdog's number."""
+def looks_html(reads: list[dict]) -> str:
+    """The last read of the books for each game, next to Underdog's number and payouts."""
+    games: dict[tuple[str, str], list[dict]] = {}
+    for read in reads:
+        games.setdefault((read["sport"], read["home_team"]), []).append(read)
     out = []
-    for sport, label in SPORT.items():
-        path = DATA / f"watch-{sport}.json"
-        if not path.exists():
-            continue
-        state = json.loads(path.read_text())
-        underdog: dict[str, list[str]] = {}
-        for props in state.get("underdog", {}).values():
-            underdog.update(props)
-        for look in sorted(state.get("looks", {}).values(), key=lambda v: v["at"], reverse=True):
-            rows = []
-            for prop, books in sorted(look["numbers"].items()):
-                player, market = prop.split("|")
-                mine = underdog.get(prop)
-                cells = "".join(
-                    f'<td class="{"diff" if mine and b in books and books[b] != mine[0] else ""}">'
-                    f"{num(books.get(b))}</td>"
-                    for b, _ in BOOKS
-                )
-                rows.append(
-                    f"<tr><th>{esc(player)}</th><td>{esc(STAT.get(market, market))}</td>"
-                    f'<td class="ud">{num(mine[0]) if mine else ""}</td>{cells}</tr>'
-                )
-            head = "".join(f"<th>{name}</th>" for _, name in BOOKS)
-            out.append(
-                f"<details><summary>{label} game read at {clock(look['at'])} ET · {len(rows)} props</summary>"
-                f'<div class="scroll"><table><thead><tr><th>Player</th><th>Stat</th><th>Underdog</th>{head}'
-                f"</tr></thead><tbody>{''.join(rows)}</tbody></table></div></details>"
+    head = "".join(f"<th>{name}</th>" for _, name in BOOKS)
+    for rows in games.values():
+        first = rows[0]
+        lines = []
+        for read in rows:
+            mine = text_of(read["app_line"])
+            cells = "".join(
+                f'<td class="{"diff" if mine and b in read["book_lines"] and num(read["book_lines"][b]) != mine else ""}">'
+                f"{num(read['book_lines'].get(b))}</td>"
+                for b, _ in BOOKS
             )
-    return "\n".join(out) or '<p class="muted">The watch has not read the books yet.</p>'
+            pays = f"{text_of(read['app_over_pays'])} / {text_of(read['app_under_pays'])}" if mine else ""
+            lines.append(
+                f"<tr><th>{esc(read['player_key'])}</th><td>{esc(STAT.get(read['stat'], read['stat']))}</td>"
+                f'<td class="ud">{mine}</td><td>{pays}</td>{cells}</tr>'
+            )
+        out.append(
+            f"<details><summary>{esc(first['away_team'])} at {esc(first['home_team'])} · read at "
+            f"{stamp(first['read_at'])} ET · {len(lines)} props</summary>"
+            f'<div class="scroll"><table><thead><tr><th>Player</th><th>Stat</th><th>Underdog</th>'
+            f"<th>Pays over / under</th>{head}</tr></thead><tbody>{''.join(lines)}</tbody></table></div></details>"
+        )
+    return "\n".join(out) or '<p class="muted">No book reads saved in the database yet today.</p>'
 
 
 def build(day: str) -> str:
-    rows = plays_rows(day)
-    graded_path = DATA / "graded.json"
-    graded = json.loads(graded_path.read_text()) if graded_path.exists() else []
-    graded = graded if isinstance(graded, list) else graded.get("picks", [])
-    grades = {(g["game"], g["prop"], g["side"], g["line"]): g for g in graded}
-    won = sum(1 for g in graded if g.get("result") == "won")
-    lost = sum(1 for g in graded if g.get("result") == "lost")
+    plays, reads = from_neon(day)
+    picks: dict[tuple[object, ...], str] = {}
+    for play in plays:
+        key = (play["home_team"], play["player"], play["stat"], play["side"], play["app_line"])
+        picks[key] = play["result"]
+    won = sum(1 for r in picks.values() if r == "won")
+    lost = sum(1 for r in picks.values() if r == "lost")
     share = f"{round(100 * won / (won + lost))}%" if won + lost else "none yet"
-    picks = len({(p["game"], p["prop"], p["side"], p["line"]) for p in rows})
     now = datetime.now(UTC).astimezone(ET).strftime("%-I:%M %p ET, %b %-d")
     return (
         PAGE.replace("{{NOW}}", now)
-        .replace("{{PICKS}}", str(picks))
+        .replace("{{PICKS}}", str(len(picks)))
         .replace("{{WON}}", str(won))
         .replace("{{LOST}}", str(lost))
         .replace("{{SHARE}}", share)
-        .replace("{{PLAYS}}", plays_html(rows, grades))
-        .replace("{{LOOKS}}", looks_html())
+        .replace("{{PLAYS}}", plays_html(plays))
+        .replace("{{LOOKS}}", looks_html(reads))
     )
 
 
@@ -196,7 +226,7 @@ tbody th, thead th:first-child, td:nth-child(2), thead th:nth-child(2) { text-al
 <main>
 <header>
 <h1>Lag watch log</h1>
-<p class="meta">Updated {{NOW}}. Paper record only: nothing here is a bet placed.</p>
+<p class="meta">Built from the live database at {{NOW}}. Paper record only: nothing here is a bet placed.</p>
 </header>
 <section class="tally" aria-label="Tally">
 <div><b>{{PICKS}}</b><span>picks found</span></div>
@@ -212,7 +242,7 @@ tbody th, thead th:first-child, td:nth-child(2), thead th:nth-child(2) { text-al
 </section>
 <section>
 <h2>Latest book numbers the watch read</h2>
-<p class="meta">Tap a game to see every prop. A book number in amber differs from Underdog's. Player names here are the watch's short keys.</p>
+<p class="meta">Tap a game to see every prop at its last read. A book number in amber differs from Underdog's.</p>
 {{LOOKS}}
 </section>
 </main>
